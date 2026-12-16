@@ -20,11 +20,12 @@ SLOW_STEP = 2
 
 
 def _render(node_path, wanted, size, azimuth, elevation, fill, azimuths=None, bounds=None,
-            **look):
+            camera=None, **look):
     """Draw the node at each frame. With `azimuths`, draw each frame from each
     of those angles: the paths come frame by frame, angle by angle. `bounds`
     [xmin, ymin, zmin, xmax, ymax, zmax] is the box to frame instead of the
-    whole travel of the node."""
+    whole travel of the node. `camera` is a camera object node to look
+    through instead."""
     node = hou.node(node_path)
     if node is None:
         raise ValueError(f"Node not found: {node_path}")
@@ -47,6 +48,14 @@ def _render(node_path, wanted, size, azimuth, elevation, fill, azimuths=None, bo
         box = hou.BoundingBox(*bounds)
     aim = {key: look.pop(key, None) for key in ("target", "look_from", "radius")}
     named = look.pop("direction", None)
+    if camera:
+        aimed = [name for name, value in (("azimuth", azimuth), ("elevation", elevation),
+                                          ("azimuths", azimuths), ("bounds", bounds),
+                                          ("direction", named), *aim.items())
+                 if value is not None]
+        if aimed:
+            raise ValueError(f"camera aims the view, and so do {', '.join(aimed)}. Give one.")
+        return offscreen.draw([node], offscreen.camera_node(camera), wanted, size, **look), seconds
     if azimuths:
         drawn = []
         for frame in wanted:
@@ -114,15 +123,20 @@ def sheet(node_path, frames=None, start=None, step=1, count=12, columns=None,
     return report
 
 
-def movie(node_path, frames=None, fps=24, width=640, background=96, azimuth=None,
+def movie(node_path, frames=None, fps=24, resolution=None, background=96, azimuth=None,
           elevation=None, fill=0.9, output=None, **look):
-    """An MP4 of the node over the frames, or over the playbar range."""
+    """An MP4 of the node over the frames, or over the playbar range. The size
+    is `resolution`, with the height from the camera when only the width is
+    given."""
     if frames is None:
         first, last = hou.playbar.frameRange()[:2]
         frames = {"start": first, "end": last}
     wanted = timing.frame_list(frames)
+    camera = look.get("camera")
+    width, height = offscreen.picture_size(resolution, camera and offscreen.camera_node(camera),
+                                           default=(640, 480))
     # The encoder refuses an odd width or height.
-    size = (int(width) // 2 * 2, int(width) * 3 // 4 // 2 * 2)
+    size = (width // 2 * 2, height // 2 * 2)
     drawn, seconds = _render(node_path, wanted, size, azimuth, elevation, fill, **look)
     folder = os.path.dirname(drawn[0])
     for index, (frame, path) in enumerate(zip(wanted, drawn)):

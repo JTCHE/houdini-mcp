@@ -3,14 +3,42 @@
 Without a GUI there is no viewport. Then an OpenGL ROP draws the same picture,
 so the same call answers in hython and in a Houdini with a window.
 """
+import inspect
+import os
+
 import hou
 
 from . import unknown_mode
-from ..handlers import network_view, offscreen, sheets, viewport
+from ..server import user_update_mode
+from ..handlers import network_view, offscreen, pixels, sheets, viewport
 
-MUTATES = True  # a capture moves the view, and puts it back after
+MUTATES = True  # a capture moves the flags and the frame, and puts them back after
 
 MODES = ("viewport", "quad", "camera", "flipbook", "sheet", "movie", "network")
+
+# The arguments that each mode reads, besides mode and output. An argument
+# that the mode does not read is an error: a dropped argument gives a picture
+# that looks like the answer and is not.
+VIEW = {"node", "camera", "direction", "shading", "renderer", "frame", "target",
+        "look_from", "radius", "fill", "frames", "frame_range", "resolution", "azimuth",
+        "elevation", "settle", "force_update"}
+DRAWN = {"node", "camera", "frames", "background", "azimuth", "elevation", "fill",
+         "color_by", "color_range", "contour", "slab", "vectors", "direction", "target",
+         "look_from", "radius"}
+READS = {
+    "viewport": VIEW, "camera": VIEW, "flipbook": VIEW,
+    "quad": VIEW - {"direction", "camera"},
+    "sheet": DRAWN | {"start", "step", "count", "columns", "tile_width", "reference",
+                      "azimuths", "bounds"},
+    "movie": DRAWN | {"frame_range", "fps", "resolution"},
+    "network": {"node", "paths"},
+}
+# The OpenGL ROP that draws without a window has no viewer to set.
+NO_WINDOW = {"renderer", "frame", "settle", "force_update"}
+
+# The standard deviation of the brightness, of 255, below which a picture is
+# one colour to the eye. The gradient of the default background is near 3.5.
+FLAT = 8.0
 
 
 def run(mode="viewport", node=None, output=None, camera=None, direction=None,
@@ -19,9 +47,11 @@ def run(mode="viewport", node=None, output=None, camera=None, direction=None,
         resolution=None, azimuth=None, elevation=None, start=None, step=1,
         count=12, columns=None, tile_width=320, background=96, reference=None,
         color_by=None, color_range=None, fps=24, contour=None, slab=None,
-        vectors=None, settle=None, azimuths=None, bounds=None, paths=None):
+        vectors=None, settle=None, azimuths=None, bounds=None, paths=None,
+        force_update=False):
     if mode not in MODES:
         raise unknown_mode(mode, MODES)
+    _refuse_unread(mode, locals())
     if mode == "network":
         return {**network_view.capture(node, paths, output), "window_state": _state()}
     if mode in ("sheet", "movie"):
@@ -33,14 +63,16 @@ def run(mode="viewport", node=None, output=None, camera=None, direction=None,
                       elevation=elevation, fill=fill, color_by=color_by,
                       color_range=color_range, contour=contour, slab=slab,
                       vectors=vectors, output=output, direction=direction,
-                      target=target, look_from=look_from, radius=radius)
+                      target=target, look_from=look_from, radius=radius, camera=camera)
         if mode == "sheet":
             return sheets.sheet(frames=frames, start=start, step=step, count=count,
                                 columns=columns, tile_width=tile_width,
                                 reference=reference, azimuths=azimuths, bounds=bounds,
                                 **shared)
         return sheets.movie(frames=_span(frames, frame_range), fps=fps,
-                            width=(resolution or [640])[0], **shared)
+                            resolution=resolution, **shared)
+    if mode == "camera" and not camera:
+        raise ValueError("mode 'camera' needs the path of a camera node.")
     if not hou.isUIAvailable():
         # No window, so no viewport. An OpenGL ROP draws without one, and the
         # arguments mean the same thing, so the caller writes the same call.
@@ -65,25 +97,72 @@ def run(mode="viewport", node=None, output=None, camera=None, direction=None,
             result = {"images": images, "filepath": drawn[-1]["filepath"]}
         else:
             result = offscreen.capture(output=output, direction=direction or "persp", **shared)
-        return {**result, "window_state": _state()}
+        return _checked({**result, "window_state": _state()}, settle)
 
     if mode == "flipbook" and not (frames or frame_range):
         frame_range = list(hou.playbar.frameRange())
-    if mode == "camera" and not camera:
-        raise ValueError("mode 'camera' needs the path of a camera node.")
     return _with_state(viewport.capture(
         mode=mode, node=node, output=output, camera=camera,
         direction=direction, shading=shading, renderer=renderer, frame=frame,
         target=target, look_from=look_from, radius=radius, fill=fill,
         frame_range=frame_range, frames=frames, resolution=resolution,
-        azimuth=azimuth, elevation=elevation, settle=settle))
+        azimuth=azimuth, elevation=elevation, settle=settle,
+        force_update=force_update), settle, force_update)
 
 
-def _with_state(capture):
+def _refuse_unread(mode, given):
+    """Raise for each argument that differs from its default and that `mode`
+    does not read."""
+    defaults = {name: parameter.default
+                for name, parameter in inspect.signature(run).parameters.items()}
+    reads = READS[mode] | {"mode", "output"}
+    window = mode in ("viewport", "quad", "camera", "flipbook") and not hou.isUIAvailable()
+    if window:
+        reads = reads - NO_WINDOW
+    unread = sorted(name for name, default in defaults.items()
+                    if given[name] != default and name not in reads)
+    if unread:
+        raise ValueError(f"mode '{mode}' does not read {', '.join(unread)}"
+                         + (" in a Houdini with no window: an OpenGL ROP draws the picture, "
+                            "and it has no viewer." if window else ".")
+                         + f" It reads: {', '.join(sorted(reads - {'mode'}))}.")
+
+
+def _with_state(capture, settle, force_update):
     """A viewport capture waits in the event loop (see server._step), so the
     state of the window is read when it ends."""
     result = yield from capture
-    return {**result, "window_state": _state()}
+    result = _checked({**result, "window_state": _state()}, settle)
+    if result["window_state"].get("update_mode") == "Manual" and not force_update:
+        result.setdefault("warnings", []).append(
+            "Houdini is in Manual update mode: the viewer can show what cooked before your "
+            "last edit. Capture with force_update=True to update it first.")
+    return result
+
+
+def _checked(result, settle=None):
+    """Add a warning for each picture that is one colour to the eye. A picture
+    like that is not an error: it is what the view shows, and the warning names
+    what to try next."""
+    for path in _pictures(result):
+        spread = pixels.spread(path)
+        if spread >= FLAT:
+            continue
+        result.setdefault("warnings", []).append(
+            f"{path} is almost one colour (brightness spread {spread} of 255): it shows "
+            f"nothing of the scene. Likely causes: the camera is inside a volume or an "
+            f"object; the exposure or the background hides the scene; the display flag is "
+            f"on another node (see window_state.flags); the frame holds nothing yet. Next: "
+            f"capture with `node` set to the node to show, or mode 'sheet' with `node`."
+            + (f" A renderer such as Karma needs time to draw: give a larger settle than "
+               f"{settle}." if settle else ""))
+    return result
+
+
+def _pictures(result):
+    images = result.get("images") or [result]
+    return [image["filepath"] for image in images
+            if os.path.isfile(image.get("filepath") or "")]
 
 
 def _span(frames, frame_range):
@@ -103,6 +182,7 @@ def _state():
              "ui_available": hou.isUIAvailable()}
     if not hou.isUIAvailable():
         return state
+    state["update_mode"] = user_update_mode()
     editor = hou.ui.paneTabOfType(hou.paneTabType.NetworkEditor)
     state["network"] = editor.pwd().path() if editor else None
     try:
