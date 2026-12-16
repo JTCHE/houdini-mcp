@@ -7,7 +7,7 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldH
 
 PARAMS = {
     "mode": 'One of "scene", "network", "children", "search", "node_types", "errors", '
-            '"materials", "lights", "takes", "caches", "render_nodes", "viewports", "changes".',
+            '"materials", "lights", "takes", "caches", "render_nodes", "cameras", "viewports", "changes".',
     "path": 'A node path such as "/obj" or "/obj/geo1": the network to list or to search.',
     "pattern": "search: the name to match, with * and ? as wildcards. network, node_types: "
                'keep the names that match; "|" separates alternatives, for example '
@@ -49,6 +49,12 @@ def tool(mode: str = "scene", path: str = None, pattern: str = None,
         "takes"        — the takes, and which take is current.
         "caches"       — file caches under `path` and their state on disk.
         "render_nodes" — the ROP nodes in /out.
+        "cameras"      — the cameras that the viewport camera menu shows: OBJ
+                         cameras and the camera prims of each LOP network,
+                         with the focal length and aperture in mm, the aspect
+                         ratio, the resolution, and `used_by`: the ROPs,
+                         render settings and render products that use one.
+                         Its `camera` value is what render takes.
         "viewports"    — the panes, and what the scene viewer shows.
         "changes"      — what the user changed in the network `path` since
                          your last call: nodes added, deleted, renamed or
