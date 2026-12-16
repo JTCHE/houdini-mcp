@@ -46,6 +46,10 @@ class HoudiniError(ToolError):
     """
 
 
+class HoudiniTimeout(HoudiniError):
+    """The wait for the answer ended, and the work goes on in Houdini."""
+
+
 @dataclass
 class Connection:
     host: str
@@ -135,7 +139,7 @@ class Connection:
                 return protocol.receive(self.sock)
             except socket.timeout:
                 self.disconnect()
-                raise HoudiniError(
+                raise HoudiniTimeout(
                     f"Houdini on port {self.port} did not answer '{command['type']}' in "
                     f"{timeout:.0f} seconds. The work goes on: a timeout stops the wait, "
                     f"not the work. Call session with action='interrupt' to stop it, or "

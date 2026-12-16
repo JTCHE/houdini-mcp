@@ -1,6 +1,8 @@
 """Run code inside the Houdini session."""
 import io
+import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -225,7 +227,9 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
         namespace["__file__"] = file
     argv = sys.argv
     sys.argv = [name] + [str(arg) for arg in args or ()]
-    failed = stopped = None
+    failed = stopped = line = None
+    state_file = protocol.script_state_file(server.port) if server else None
+    _write_state(state_file, "running")
     watchdog.budget(timeout)
     writes = _Writes()
     try:
@@ -233,15 +237,19 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
             exec(compile(code, name, "exec"), namespace)
     except watchdog.Stopped:
         stopped = watchdog.handled()
+        line = _script_line(name)
         failed = f"Stopped, because {stopped}. Here is where it was:\n{traceback.format_exc()}"
     except Exception as error:
         # The output that came before the error is often the whole answer, so
         # it goes back with the error instead of being lost with it.
+        line = _script_line(name)
         failed = f"{type(error).__name__}: {error}\n{traceback.format_exc()}"
         traceback.print_exc(file=sys.stderr)
     finally:
         sys.argv = argv
         stdout_capture.close_file()
+        _write_state(state_file, "stopped" if stopped else "failed" if failed else "finished",
+                     line, stopped)
 
     report = {
         "executed": failed is None,
@@ -276,6 +284,28 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
     if failed:
         report["error"] = failed
     return report
+
+
+def _write_state(path, state, line=None, reason=None):
+    """Write where the script is, for a bridge whose wait ends before the
+    answer: the work after the script (the checks of its writes, a cook that
+    it started) can take longer than the script."""
+    if not path:
+        return
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"state": state, "line": line, "reason": reason, "time": time.time()},
+                      handle)
+    except OSError:
+        pass
+
+
+def _script_line(name):
+    """The line of the script where the exception that is handled now came
+    from, or None when it came from outside the script."""
+    frames = [frame for frame in traceback.extract_tb(sys.exc_info()[2])
+              if frame.filename == name]
+    return frames[-1].lineno if frames else None
 
 
 def _cut(name, text):

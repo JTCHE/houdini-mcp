@@ -13,6 +13,7 @@ import json
 import os
 import struct
 import sys
+import time
 
 # Without HOUDINIMCP_PORT the plugin lets the operating system pick a free port.
 # A fixed number is not safe: Windows reserves blocks of ports for Hyper-V and
@@ -117,18 +118,31 @@ def sessions() -> list:
     for name in names:
         if not name.endswith(".json"):
             continue
-        path = os.path.join(SESSIONS_DIR, name)
-        try:
-            with open(path) as handle:
-                entry = json.load(handle)
-        except (OSError, ValueError):
-            continue
+        entry = read_json(os.path.join(SESSIONS_DIR, name))
         # A file that is not a session (a half-written one, or any other JSON
         # value) must not crash every tool: the SDK reports that crash as a
         # bare "Error executing tool <name>".
         if isinstance(entry, dict) and isinstance(entry.get("port"), int):
             found.append(entry)
     return found
+
+
+def read_json(path: str):
+    """The value in a JSON file, or None when there is no file or no value.
+
+    The plugin writes its files in place, so a reader can find one empty for a
+    moment. A session that is missing from one read is a session the bridge
+    does not count, and with two sessions it then picks the other one.
+    """
+    for attempt in (1, 2):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except OSError:
+            return None
+        except ValueError:
+            time.sleep(0.05)
+    return None
 
 
 def _session_file(port: int) -> str:

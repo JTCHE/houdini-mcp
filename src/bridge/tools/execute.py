@@ -9,7 +9,7 @@ from mcp.types import ToolAnnotations
 from houdinimcp import protocol
 
 from .. import connection
-from ..connection import HoudiniError, call_json
+from ..connection import HoudiniError, HoudiniTimeout, call_json
 
 # The code runs with the rights of the Houdini process, so it can reach anything.
 ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
@@ -88,7 +88,32 @@ def tool(source: str = None, mode: str = "python", language: str = "hscript",
         if mode != "python":
             raise HoudiniError("background=true runs Python only. Use mode 'python'.")
         return _start_job(params, timeout)
-    return call_json("execute", params, timeout=timeout + 30.0)
+    sent = time.time()
+    try:
+        return call_json("execute", params, timeout=timeout + 30.0)
+    except HoudiniTimeout as error:
+        raise HoudiniTimeout(f"{error}\n{_script_report(connection._connection.port, sent)}")
+
+
+def _script_report(port, sent):
+    """Where the script is, when the wait for its answer ended first."""
+    state = protocol.read_json(protocol.script_state_file(port)) or {}
+    if state.get("time", 0) < sent:
+        return ("The script did not start: Houdini was busy with other work before it. It "
+                "runs when that work ends.")
+    output = _tail(port)
+    printed = f" It printed:\n{output}" if output else " It printed nothing."
+    ago = f"{time.time() - state['time']:.0f} seconds ago"
+    if state["state"] == "running":
+        return (f"The script still runs. A single long call into Houdini, such as one "
+                f"cook, does not stop at its timeout.{printed}")
+    if state["state"] == "finished":
+        return (f"The script finished {ago}, and Houdini still works after it: a cook that "
+                f"the change started, or the checks of what it wrote. Its changes are in "
+                f"the scene. Do not run it again.{printed}")
+    return (f"The script {state['state']} at line {state.get('line')} {ago}"
+            f"{', because ' + state['reason'] if state.get('reason') else ''}, and Houdini "
+            f"still works after it. What it changed before that line stays.{printed}")
 
 
 def _start_job(params, budget):
