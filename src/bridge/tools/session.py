@@ -1,11 +1,13 @@
 """session — which Houdini answers, and start, choose, stop or interrupt one."""
 import json
+import os
 
 from mcp.types import ToolAnnotations
 
 from ..connection import (HoudiniError, attach, call, detach, installs, interrupt,
                           live_sessions, start_gui, start_headless, start_hint, status,
                           stop_headless)
+from ..machine import gpu_memory
 
 
 # stop and interrupt end work in a Houdini process.
@@ -15,7 +17,7 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
 PARAMS = {
     "action": 'One of "status", "list", "attach", "detach", "interrupt", "start", '
               '"start_gui", "stop".',
-    "hip": "start_gui: the .hip file to open.",
+    "hip": "start and start_gui: the .hip file to open.",
     "port": "attach: the port of the Houdini to talk to, from list. interrupt: the "
             "Houdini to interrupt, when not the attached one.",
     "version": 'start and start_gui: the Houdini release, for example "21.0" or '
@@ -44,8 +46,9 @@ def tool(action: str = "status", hip: str = None, port: int = None,
                       sessions, and the port. Starts nothing, and always
                       answers.
         "list"      — every Houdini that runs, with its version, its process
-                      id, its .hip file, whether it has a window and whether it
-                      answers; and the Houdini versions installed.
+                      id, its .hip file, whether it has a window, whether it
+                      answers and the GPU memory it holds; and the Houdini
+                      versions installed.
         "attach"    — send every later command to the Houdini on `port`. Use it
                       when "list" shows more than one.
         "detach"    — forget the attached port and let the bridge choose again.
@@ -56,7 +59,10 @@ def tool(action: str = "status", hip: str = None, port: int = None,
                       Houdini with a window on Windows, it sends Escape to
                       the window, as the user would. A stopped simulation
                       keeps a partial cache.
-        "start"     — start a headless Houdini (hython) and attach to it.
+        "start"     — start a headless Houdini (hython) and attach to it. It
+                      loads the .hip file at `hip` when you give one. This is
+                      the way to work on a file that is not open in a window:
+                      the session stays, so one load serves every later call.
                       `version` chooses the release, for example "21.0" or
                       "21.0.829"; without it, the version of the Houdini window
                       that runs. A Houdini that already runs is not touched, so
@@ -72,14 +78,15 @@ def tool(action: str = "status", hip: str = None, port: int = None,
     Returns JSON. The report says what to do next when nothing answers.
     """
     if action == "list":
-        return json.dumps({"sessions": live_sessions(), "installed": installs()},
+        return json.dumps({"sessions": _with_gpu_memory(live_sessions()),
+                           "installed": installs()},
                           separators=(",", ":"), default=str)
 
     # The action runs before anything reads the connection: the connection is
     # what these actions repair, so a broken one must not block them.
     done = None
     if action == "start":
-        done = start_headless(version)
+        done = _start(hip, version)
     elif action == "start_gui":
         done = start_gui(hip, version)
     elif action == "attach":
@@ -105,6 +112,7 @@ def tool(action: str = "status", hip: str = None, port: int = None,
             houdini = str(error)
     # Read after the call, so the report shows the connection that call made.
     report = status()
+    _with_gpu_memory(report["sessions"])
     if done is not None:
         report["action"] = done
     if houdini is not None:
@@ -112,3 +120,27 @@ def tool(action: str = "status", hip: str = None, port: int = None,
     elif "problem" not in report:
         report["next_action"] = start_hint()
     return json.dumps(report, separators=(",", ":"), default=str)
+
+
+def _start(hip, version):
+    """Start a headless Houdini, and load `hip` in it when given."""
+    if hip and not os.path.isfile(hip):
+        raise HoudiniError(f"There is no file at {hip}.")
+    done = start_headless(version)
+    if not hip:
+        return done
+    try:
+        # A large scene takes minutes to load.
+        call("scene_file", {"mode": "load", "path": hip}, timeout=900, label="the load of hip")
+    except HoudiniError as error:
+        return f"{done} The load of {hip} reported: {error}"
+    return f"{done} It loaded {hip}."
+
+
+def _with_gpu_memory(sessions):
+    """The sessions, each with the GPU memory that its process holds, in MB."""
+    usage = gpu_memory.by_process()
+    for entry in sessions:
+        if entry.get("pid") in usage:
+            entry["gpu_memory"] = usage[entry["pid"]]
+    return sessions

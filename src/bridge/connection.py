@@ -403,7 +403,12 @@ def start_headless(version: str = None, wait_seconds: float = 90.0) -> str:
         raise HoudiniError("No hython was found. Set HFS to a Houdini install, or start "
                            "Houdini yourself.")
     # A forced port is always listed, so with one the new session is the one
-    # that answers on it, not one that was not known before.
+    # that answers on it, not one that was not known before. A Houdini that
+    # already listens there would take the place of the new one.
+    if protocol.FORCED_PORT and port_is_listening(protocol.FORCED_PORT):
+        raise HoudiniError(
+            f"A Houdini already listens on port {protocol.FORCED_PORT}, which "
+            f"HOUDINIMCP_PORT sets, so a new one cannot. Use that one, or set another port.")
     known = set() if protocol.FORCED_PORT else {
         entry["port"] for entry in protocol.sessions()}
     _hython = subprocess.Popen([hython, HEADLESS_SCRIPT], env=houdini_env(),
