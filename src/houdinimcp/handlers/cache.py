@@ -52,7 +52,7 @@ def _output_parm(node):
     return None
 
 
-def _is_cache(node):
+def is_cache(node):
     """A node that writes a file and can be told to write it now.
 
     That is the whole test, and it holds for a File Cache SOP, a ROP Geometry
@@ -86,6 +86,8 @@ def describe_cache(node):
     start, end, step = node.parm("f1"), node.parm("f2"), node.parm("f3")
     if start and end:
         row["frame_range"] = [start.eval(), end.eval()] + ([step.eval()] if step else [])
+    if row.get("output"):
+        row["file_exists"] = os.path.isfile(row["output"])
     row["on_disk"] = _files_on_disk(row.get("output"))
     return row
 
@@ -119,7 +121,7 @@ def list_caches(root_path="/obj"):
     rows = []
     for node in root.allSubChildren():
         try:
-            if not _is_cache(node):
+            if not is_cache(node):
                 continue
         except hou.Error:
             continue

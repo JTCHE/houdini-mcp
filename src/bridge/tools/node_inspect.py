@@ -11,7 +11,7 @@ PARAMS = {
     "paths": "One node path, or a list. A list keeps going after a node that fails, and "
              "each result names its path.",
     "mode": 'One of "info", "parms", "schema", "changed", "names", "expression", '
-            '"keyframes", "code", "cook_chain", "explain", "material", "image", "channels", '
+            '"keyframes", "code", "upstream", "explain", "material", "image", "channels", '
             '"simulation", "render_settings", "cache", "time_dependency", "validate", '
             '"layout", "readers".',
     "parm": "parms, expression, keyframes, readers: the parameter name.",
@@ -29,6 +29,7 @@ PARAMS = {
     "frames": "Read at another frame, or at several: one frame, a list, or "
               '{"start": 1, "end": 10, "step": 2}. With time_dependency, time each node. '
               "The playbar goes back after.",
+    "depth": "upstream: how many steps up to walk (20).",
 }
 
 
@@ -38,7 +39,7 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
          start: float = None, end: float = None, pattern: str = None,
          has_expression: bool = False,
          frames: Union[float, List[float], Dict[str, float]] = None,
-         fields: List[str] = None) -> str:
+         fields: List[str] = None, depth: int = None) -> str:
     """Read one node, or a list of nodes, without changing anything.
 
     Use it before you write: to confirm a parameter name, to see whether a
@@ -63,7 +64,13 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
         "expression"      — the expression on `parm`, and its language.
         "keyframes"       — the keys on `parm`.
         "code"            — the VEX snippet in a wrangle node.
-        "cook_chain"      — what this node cooks from, upstream.
+        "upstream"        — what this node cooks from: each node up to
+                            `depth` steps, through wires and through
+                            parameters that name a node (Object Merge),
+                            with its flags. A node read by several branches
+                            comes once. A cache node adds Load From Disk,
+                            the version, the file at this frame and
+                            whether it exists.
         "explain"         — a short account of what the node does here.
         "material"        — the shader parameters of a material node.
         "image"           — the COP node: resolution, planes, data type.
@@ -101,5 +108,5 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
         "include_all_parms": include_all_parms, "object_name": object_name,
         "field_name": field_name, "channel": channel, "start": start, "end": end,
         "pattern": pattern, "has_expression": has_expression, "frames": frames,
-        "fields": fields,
+        "fields": fields, "depth": depth,
     })

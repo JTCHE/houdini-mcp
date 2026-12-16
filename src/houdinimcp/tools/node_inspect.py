@@ -6,13 +6,13 @@ from ..handlers import animation, cache, chops, context, cops, dops, materials, 
 MUTATES = False
 
 MODES = ("info", "parms", "schema", "changed", "names", "expression", "keyframes", "code",
-         "cook_chain", "explain", "material", "image", "channels", "simulation",
+         "upstream", "explain", "material", "image", "channels", "simulation",
          "render_settings", "cache", "time_dependency", "validate", "readers", "layout")
 
 
 def run(paths, mode="info", parm=None, include_all_parms=False, object_name=None,
         field_name=None, channel=None, start=None, end=None, pattern=None,
-        has_expression=False, frames=None, fields=None):
+        has_expression=False, frames=None, fields=None, depth=None):
     """Inspect one node or a list of nodes. Every result names its path."""
     if fields and mode not in ("parms", "changed"):
         raise ValueError(f"fields is read by mode 'parms' and mode 'changed', not by "
@@ -25,7 +25,7 @@ def run(paths, mode="info", parm=None, include_all_parms=False, object_name=None
         try:
             results.append({"path": path, "result": _one(
                 path, mode, parm, include_all_parms, object_name, field_name,
-                channel, start, end, pattern, has_expression, frames, fields)})
+                channel, start, end, pattern, has_expression, frames, fields, depth)})
         except Exception as error:
             # A list must not lose the nodes after the one that failed.
             results.append({"path": path, "error": f"{type(error).__name__}: {error}"})
@@ -33,7 +33,7 @@ def run(paths, mode="info", parm=None, include_all_parms=False, object_name=None
 
 
 def _one(path, mode, parm, include_all_parms, object_name, field_name, channel, start, end,
-         pattern=None, has_expression=False, frames=None, fields=None):
+         pattern=None, has_expression=False, frames=None, fields=None, depth=None):
     if mode == "time_dependency":
         return nodes.time_dependency(path, frames)
     if frames:
@@ -61,8 +61,8 @@ def _one(path, mode, parm, include_all_parms, object_name, field_name, channel, 
         return animation.get_keyframes(path, parm)
     if mode == "code":
         return vex.get_wrangle_code(path)
-    if mode == "cook_chain":
-        return context.get_cook_chain(path)
+    if mode == "upstream":
+        return context.upstream(path, depth)
     if mode == "explain":
         return context.explain_node(path)
     if mode == "material":
