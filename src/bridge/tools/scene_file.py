@@ -10,9 +10,11 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "info", "save", "load", "undo", "redo", "merge", "list_file".',
-    "path": "save: the file to write; empty saves over the open file. load: the .hip "
-            "file to open. merge, list_file: the other .hip file.",
+    "mode": 'One of "info", "save", "save_next_version", "load", "undo", "redo", "merge", '
+            '"list_file".',
+    "path": "save: the file to write; empty saves over the open file. save_next_version: "
+            "a versioned file name to count from; empty counts from the open file. load: "
+            "the .hip file to open. merge, list_file: the other .hip file.",
     "nodes": "merge: the node paths to bring from the other file. list_file: the "
              "networks to list.",
     "count": "undo and redo: how many steps.",
@@ -28,8 +30,16 @@ def tool(mode: str = "info", path: str = None, count: int = 1,
 
     mode:
         "info" — the file name, the frame range, the counts, and whether the
-                 session has changes that are not saved.
+                 session has changes that are not saved. `changed_on_disk`
+                 says that another process wrote the open file after the
+                 last load or save of this session.
         "save" — save to `path`, or over the open file when `path` is empty.
+                 A save over an open file that another process changed is
+                 refused.
+        "save_next_version" — save as the version after the highest one in
+                 the folder now (the last number in the file name: v012 ->
+                 v013). It never writes over a file. Use it to save versions:
+                 another session can save versions of the same file.
         "load" — open the .hip file at `path`. Everything in the session goes
                  away, and the undo history with it.
         "undo" — undo `count` steps. Each call of a tool that changes the

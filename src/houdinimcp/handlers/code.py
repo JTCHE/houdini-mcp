@@ -11,7 +11,7 @@ from contextlib import redirect_stdout, redirect_stderr
 import hou
 
 from .. import protocol, watchdog
-from . import parameters
+from . import cache, parameters
 
 LIMIT = 20_000
 # HScript commands that crash a Houdini with a window. gpumem reads the memory
@@ -63,8 +63,9 @@ class _Live(io.StringIO):
 class _Writes:
     """Watch what a script changes.
 
-    A script writes parameters with `hou.Parm.set`, `hou.ParmTuple.set` and
-    `hou.OpNode.setParms`, and Houdini reports none of the writes that change
+    A script writes parameters with `hou.Parm.set`, `hou.ParmTuple.set`,
+    `hou.OpNode.setParms` and `hou.Parm.setExpression`, and Houdini reports none
+    of the writes that change
     nothing or change another node. While the script runs, these calls go
     through a wrapper that keeps each write. The checks run when the script
     ends, so a write that a later line of the script makes valid (a toggle
@@ -86,9 +87,9 @@ class _Writes:
         self.saved = (hou.Parm.set, hou.ParmTuple.set, hou.OpNode.setParms,
                       hou.Node.createNode, hou.Node.setInput,
                       hou.OpNode.setParmTemplateGroup, hou.OpNode.addSpareParmTuple,
-                      hou.Node.setComment)
+                      hou.Node.setComment, hou.Parm.setExpression)
         (parm_set, tuple_set, set_parms, create_node, set_input, set_group,
-         add_spare, set_comment) = self.saved
+         add_spare, set_comment, set_expression) = self.saved
         record = self.record
 
         def watched_create_node(node, *rest, **named):
@@ -127,6 +128,11 @@ class _Writes:
             record(parm, value, target, before)
             return result
 
+        def watched_set_expression(parm, *rest, **named):
+            result = set_expression(parm, *rest, **named)
+            record(parm, None, None, None, expression=True)
+            return result
+
         def watched_tuple_set(parm_tuple, values, *rest, **named):
             befores = [parameters._before(parm) for parm in parm_tuple]
             targets = [parameters._referenced(parm) for parm in parm_tuple]
@@ -152,28 +158,45 @@ class _Writes:
         hou.OpNode.setParmTemplateGroup = watched_set_group
         hou.OpNode.addSpareParmTuple = watched_add_spare
         hou.Node.setComment = watched_set_comment
+        hou.Parm.setExpression = watched_set_expression
         return self
 
-    def record(self, parm, value, target, before):
+    def record(self, parm, value, target, before, expression=False):
         if not self.creating:
             # The last write to each parameter decides.
-            self.writes[parm.path()] = (parm, value, target, before)
+            self.writes[parm.path()] = (parm, value, target, before, expression)
 
     def __exit__(self, *error):
         (hou.Parm.set, hou.ParmTuple.set, hou.OpNode.setParms, hou.Node.createNode,
          hou.Node.setInput, hou.OpNode.setParmTemplateGroup,
-         hou.OpNode.addSpareParmTuple, hou.Node.setComment) = self.saved
+         hou.OpNode.addSpareParmTuple, hou.Node.setComment,
+         hou.Parm.setExpression) = self.saved
         return False
 
     def notes(self):
         """[(kind, line)] for each write that changed nothing or something else,
         read now that the script has ended."""
         found = []
-        for parm, value, target, before in self.writes.values():
+        for parm, value, target, before, expression in self.writes.values():
             try:
-                found += parameters.script_write_notes(parm, value, target, before)
+                found += (parameters.script_expression_notes(parm) if expression else
+                          parameters.script_write_notes(parm, value, target, before))
             except Exception:
                 continue  # the parameter or its node went away
+        return found
+
+    def live_caches(self):
+        """The house rule faults of each File Cache whose Load from Disk the
+        script turned off."""
+        found = []
+        for parm, *_ in self.writes.values():
+            try:
+                problem = parm.name() == cache.LOAD_FROM_DISK and \
+                    cache.live_cache_problem(parm.node())
+            except Exception:
+                continue
+            if problem:
+                found.append(problem)
         return found
 
     def folded(self):
@@ -290,11 +313,14 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
             "note": "The script put these controls at the bottom of the wrangle. They are now "
                     "in the folder above the code, where Create Parameters puts them. Use "
                     "parm_set mode 'spare' next time: it does this itself."}
+    house_rules = writes.live_caches()
     if writes.commented:
-        report["house_rule"] = (f"The script wrote node comments on "
-                                f"{', '.join(writes.commented[:5])}. The user removes them by "
-                                f"hand. Put notes in a sticky note (node_edit mode 'note') "
-                                f"next to the nodes, and clear these comments.")
+        house_rules.append(f"The script wrote node comments on "
+                           f"{', '.join(writes.commented[:5])}. The user removes them by "
+                           f"hand. Put notes in a sticky note (node_edit mode 'note') "
+                           f"next to the nodes, and clear these comments.")
+    if house_rules:
+        report["house_rule"] = house_rules
     if writes.created and writes.wired:
         report["named_tools"] = BUILD_NOTE.format(created=writes.created, wired=writes.wired)
     if stopped:

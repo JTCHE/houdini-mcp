@@ -33,10 +33,12 @@ def _template(spec):
         template = hou.StringParmTemplate(name, label, 1,
                                           default_value=(str(default or ""),))
     elif kind == "menu":
-        items = [str(item) for item in spec["items"]]
-        template = hou.MenuParmTemplate(name, label, items,
-                                        menu_labels=spec.get("labels") or items,
-                                        default_value=items.index(default) if default else 0)
+        tokens, labels = _menu_items(spec)
+        if default and default not in tokens:
+            raise ValueError(f"The default {default!r} of {name} is not one of its tokens: "
+                             f"{', '.join(tokens)}.")
+        template = hou.MenuParmTemplate(name, label, tokens, menu_labels=labels,
+                                        default_value=tokens.index(default) if default else 0)
     elif kind in ("ramp", "color_ramp"):
         template = hou.RampParmTemplate(
             name, label,
@@ -47,6 +49,31 @@ def _template(spec):
     if spec.get("help"):
         template.setHelp(spec["help"])
     return template
+
+
+def _menu_items(spec):
+    """(tokens, labels) of a menu definition. An item is a token, a [token,
+    label] pair or a {"token", "label"} dictionary; `labels` gives the labels
+    of plain tokens."""
+    if not spec.get("items"):
+        raise ValueError(f"The menu {spec['name']} has no items. Give it in parameters: "
+                         f'[{{"name": ..., "type": "menu", "items": [["token", "Label"]]}}].')
+    tokens, labels = [], []
+    given = spec.get("labels") or []
+    for index, item in enumerate(spec["items"]):
+        if isinstance(item, dict) and isinstance(item.get("token"), str):
+            token, text = item["token"], item.get("label", item["token"])
+        elif isinstance(item, (list, tuple)) and len(item) == 2 \
+                and all(isinstance(part, str) for part in item):
+            token, text = item
+        elif isinstance(item, str):
+            token, text = item, given[index] if index < len(given) else item
+        else:
+            raise ValueError(f"Menu item {item!r} of {spec['name']} is not a token, a "
+                             f"[token, label] pair or a {{\"token\", \"label\"}} dictionary.")
+        tokens.append(token)
+        labels.append(str(text))
+    return tokens, labels
 
 
 def _folder(group, snippet):
@@ -106,6 +133,18 @@ def _set(node, spec):
             parm.setExpression(text, language)
 
 
+def _stored_menus(node, specs):
+    """{name: {tokens, labels}} of each menu as Houdini stored it, read back."""
+    menus = {}
+    for spec in specs:
+        parm = node.parm(spec["name"]) if spec.get("type") == "menu" else None
+        if parm is not None:
+            template = parm.parmTemplate()
+            menus[spec["name"]] = {"tokens": list(template.menuItems()),
+                                   "labels": list(template.menuLabels())}
+    return menus
+
+
 def add_spare_parameters(node_path, specs):
     """Add or replace spare parameters, and give each its value.
 
@@ -149,6 +188,9 @@ def add_spare_parameters(node_path, specs):
         _set(node, spec)
 
     report = {"path": node_path, "made": made, "replaced": replaced}
+    menus = _stored_menus(node, specs)
+    if menus:
+        report["menus"] = menus
     if snippet:
         report["folder"] = FOLDER
     unset = [name for name in from_code if name not in {spec["name"] for spec in specs}]

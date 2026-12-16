@@ -36,6 +36,9 @@ PARAMS = {
     "channel_name": "chop_export: the channel that drives the parameter.",
     "follow_reference": "Write the node at the other end of a channel reference. Without it, "
                         "a write through a reference is refused.",
+    "allow_live_cache": "value, keyframe, keyframes: write 0 to Load from Disk "
+                        "(loadfromdisk) of a File Cache. Without it that write is refused: "
+                        "bypass the File Cache instead.",
     "paths": 'snapshot: the nodes to save; "/obj/geo1/*" names every node in a network. '
              "restore: put back only these nodes.",
 }
@@ -52,7 +55,7 @@ def tool(mode: str = "value",
          label: str = None, parm_type: str = None, default: Any = None,
          settings: Dict[str, Any] = None, chop_path: str = None,
          channel_name: str = None, follow_reference: bool = False,
-         paths: List[str] = None) -> str:
+         allow_live_cache: bool = False, paths: List[str] = None) -> str:
     """Write parameter values, or press a button. One write, or a list in one
     undo group.
 
@@ -63,12 +66,18 @@ def tool(mode: str = "value",
       - the parameter carries an expression, which still decides the value;
       - the parameter is animated, so the value became a new key;
       - the parameter is locked;
-      - another parameter disables or hides it, so the cook does not read it;
+      - another parameter disables or hides it, so the cook does not read it.
+        The warning names that parameter, its value now, the value it needs
+        and its label in the panel. Modes expression and keyframe say it too;
       - a strict range clamped the value;
       - the parameter reads another node through a channel reference, so the
         write would change that other node. It is refused; give
         `follow_reference=true` to write the node at the other end.
     Read `warnings` and `not_applied` in the result before you report success.
+
+    A write of 0 to Load from Disk on a File Cache is refused: to make a
+    File Cache cook its input live, bypass the node (node_edit). Give
+    allow_live_cache=true only when the user asks for it.
 
     mode, and the arguments that each mode reads:
         "value"           — path, parm, value. Or path and parameters, a
@@ -80,7 +89,9 @@ def tool(mode: str = "value",
                             Resimulate on a solver. The result holds the errors
                             and the warnings of the node after the press,
                             because work that a button starts fails later and
-                            in silence.
+                            in silence. `changed` lists each parameter of the
+                            node that the press changed, before and after; a
+                            toggle that did not flip comes back with a reason.
         "expression"      — path, parm, expression, language ("hscript" or
                             "python").
         "keyframe"        — path, parm, frame, value.
@@ -98,6 +109,10 @@ def tool(mode: str = "value",
                             items), "ramp" or "color_ramp" (default: a list of
                             [position, value]). One control can also come as
                             name, label, parm_type, default, expression.
+                            items of a menu: tokens ["box", "cam"], or
+                            [token, label] pairs [["box", "Box"]], or
+                            {token, label} dictionaries. The result gives
+                            the tokens and labels that Houdini stored.
                             On a wrangle it first does what the Create
                             Parameters button does, a parameter for each ch()
                             call, and puts every control in that folder above
@@ -130,6 +145,7 @@ def tool(mode: str = "value",
         ("src_parm", src_parm), ("name", name), ("label", label),
         ("parm_type", parm_type), ("default", default), ("settings", settings),
         ("chop_path", chop_path), ("channel_name", channel_name),
-        ("follow_reference", follow_reference or None), ("paths", paths),
+        ("follow_reference", follow_reference or None),
+        ("allow_live_cache", allow_live_cache or None), ("paths", paths),
     ) if given is not None})
     return call_json("parm_set", arguments)

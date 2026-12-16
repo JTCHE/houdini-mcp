@@ -101,6 +101,7 @@ Rules of the house
   (node_edit mode "note"). A network box comment is a title of one to three
   words, such as "SIM MESH". Never put a box inside a box.
 - Do not save the user's .hip file unless you are asked to.
+- Never untick Load from Disk on a File Cache; bypass the node.
 """
 
 
