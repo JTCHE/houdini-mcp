@@ -101,7 +101,7 @@ class Watch:
             for frame in [item for item in new | changed if isinstance(item, hou.NetworkBox)]:
                 changed |= {item for item in frame.items() if isinstance(item, hou.Node)}
             for item in new | changed:
-                if isinstance(item, hou.Node):
+                if isinstance(item, (hou.Node, hou.NetworkDot)):
                     line = boxes.adopt(item, item in new)
                     if line:
                         placed.append(line)

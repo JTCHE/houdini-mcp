@@ -9,10 +9,10 @@ MARGIN = 0.3   # room between a node and the edge of the box that grows to hold 
 
 
 def adopt(node, new):
-    """Add `node` to the box whose area it lies in. A `new` node outside every
-    box goes in the box of its inputs, which grows to hold it, unless the box
-    would then cover another box or a node that is not in it. Returns a line
-    that says what happened, or None when the network has no box."""
+    """Add `node`, a node or a dot, to the box whose area it lies in. A `new`
+    node outside every box goes in the box of its inputs, which grows to hold
+    it, unless the box would then cover another box or a node that is not in
+    it. Returns a line that says what happened, or None when nothing did."""
     if node.parentNetworkBox() is not None:
         return None
     frames = list(node.parent().networkBoxes())
@@ -22,8 +22,9 @@ def adopt(node, new):
     covering = [frame for frame in frames if layout._overlap(shape, layout._shape(frame))]
     if covering:
         frame = min(covering, key=_area)
-    elif new:
-        frame = next((source.parentNetworkBox() for source in node.inputs()
+    elif new and isinstance(node, hou.Node):
+        sources = [connection.inputItem() for connection in node.inputConnections()]
+        frame = next((source.parentNetworkBox() for source in sources
                       if source is not None and source.parentNetworkBox() is not None), None)
         if frame is None:
             return f"{node.name()} is in no network box: neither its place nor its inputs are"
@@ -41,6 +42,8 @@ def adopt(node, new):
                     f"{_title(frame)!r} would cover {blocker.name()} if it grew to hold it")
     frame.addItem(node)
     frame.setBounds(hou.BoundingRect(*grown))
+    if isinstance(node, hou.NetworkDot):
+        return None   # a dot has no name to report; its wire is the node's
     return f"{node.name()} went into the box {_title(frame)!r}"
 
 
