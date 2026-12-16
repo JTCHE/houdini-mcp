@@ -8,6 +8,7 @@ A tool module holds:
     run(**params)  the work. Plain JSON in, plain JSON out.
 """
 import importlib
+import inspect
 import pkgutil
 
 import hou
@@ -35,6 +36,12 @@ def dispatch(command: str, params: dict, label: str = None):
             with hou.undos.group(label or f"MCP: {command}"):
                 with layout_watch.Watch() as watch:
                     result = module.run(**params)
+                if inspect.isgenerator(result):
+                    # A call that waits runs its steps after this group and this
+                    # watch end, so neither covers it. The server must get the
+                    # generator itself, not a result that wraps it.
+                    # ponytail: no layout check for a waiting call; watch each step if a waiting call starts to add nodes.
+                    return result
                 return watch.finish(result)
         finally:
             # What this call changed is not a change of the user.

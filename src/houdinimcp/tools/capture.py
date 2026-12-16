@@ -36,10 +36,6 @@ READS = {
 # The OpenGL ROP that draws without a window has no viewer to set.
 NO_WINDOW = {"renderer", "frame", "settle", "force_update"}
 
-# The standard deviation of the brightness, of 255, below which a picture is
-# one colour to the eye. The gradient of the default background is near 3.5.
-FLAT = 8.0
-
 
 def run(mode="viewport", node=None, output=None, camera=None, direction=None,
         shading=None, renderer=None, frame=None, target=None, look_from=None,
@@ -146,7 +142,7 @@ def _checked(result, settle=None):
     what to try next."""
     for path in _pictures(result):
         spread = pixels.spread(path)
-        if spread >= FLAT:
+        if spread >= pixels.FLAT:
             continue
         result.setdefault("warnings", []).append(
             f"{path} is almost one colour (brightness spread {spread} of 255): it shows "
