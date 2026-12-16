@@ -4,20 +4,26 @@ import hou
 from . import unknown_mode
 from ..handlers import scene
 
-MODES = ("info", "save", "load", "undo", "redo", "merge", "list_file")
+MODES = ("info", "save", "save_next_version", "load", "undo", "redo", "merge", "list_file")
 
 
 def MUTATES(params):
     # An undo inside an undo group would undo the group itself.
-    return params.get("mode") in ("save", "load", "merge")
+    return params.get("mode") in ("save", "save_next_version", "load", "merge")
 
 
 def run(mode="info", path=None, count=1, nodes=None):
     if mode == "info":
-        return {**scene.get_scene_info(),
-                "unsaved_changes": hou.hipFile.hasUnsavedChanges()}
+        report = {**scene.get_scene_info(),
+                  "unsaved_changes": hou.hipFile.hasUnsavedChanges()}
+        changed = scene.changed_on_disk()
+        if changed:
+            report["changed_on_disk"] = changed
+        return report
     if mode == "save":
         return scene.save_scene(path)
+    if mode == "save_next_version":
+        return scene.save_next_version(path)
     if mode == "load":
         if not path:
             raise ValueError("mode 'load' needs the path of a .hip file.")
