@@ -30,6 +30,8 @@ PARAMS = {
               '{"start": 1, "end": 10, "step": 2}. With time_dependency, time each node. '
               "The playbar goes back after.",
     "depth": "upstream: how many steps up to walk (20).",
+    "after_parm": 'time_dependency: {"parm": "/obj/geo1/node/parm", "value": ...}. Cook, '
+                  "set it, time the recook of each node under `paths`, then undo the edit.",
 }
 
 
@@ -39,7 +41,8 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
          start: float = None, end: float = None, pattern: str = None,
          has_expression: bool = False,
          frames: Union[float, List[float], Dict[str, float]] = None,
-         fields: List[str] = None, depth: int = None) -> str:
+         fields: List[str] = None, depth: int = None,
+         after_parm: Dict[str, Any] = None) -> str:
     """Read one node, or a list of nodes, without changing anything.
 
     Use it before you write: to confirm a parameter name, to see whether a
@@ -83,6 +86,8 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
         "time_dependency" — which nodes under this one cook again on every
                             frame, and what makes each one do it. With
                             `frames` it times each one and sorts by the time.
+                            `after_parm` adds the recook that one parameter
+                            edit causes, node by node, and undoes the edit.
         "validate"        — the names in the parameters of the node that name
                             nothing: a group, an attribute or a volume that the
                             input geometry does not hold. That is the failure
@@ -108,5 +113,5 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
         "include_all_parms": include_all_parms, "object_name": object_name,
         "field_name": field_name, "channel": channel, "start": start, "end": end,
         "pattern": pattern, "has_expression": has_expression, "frames": frames,
-        "fields": fields, "depth": depth,
+        "fields": fields, "depth": depth, "after_parm": after_parm,
     })

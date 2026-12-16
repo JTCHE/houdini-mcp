@@ -1,4 +1,6 @@
 """What one node is: type, parameters, code, errors, and what feeds it."""
+import hou
+
 from . import as_list, unknown_mode
 from ..handlers import animation, cache, chops, context, cops, dops, materials, nodes, \
     parameters, rendering, timing, vex
@@ -12,7 +14,7 @@ MODES = ("info", "parms", "schema", "changed", "names", "expression", "keyframes
 
 def run(paths, mode="info", parm=None, include_all_parms=False, object_name=None,
         field_name=None, channel=None, start=None, end=None, pattern=None,
-        has_expression=False, frames=None, fields=None, depth=None):
+        has_expression=False, frames=None, fields=None, depth=None, after_parm=None):
     """Inspect one node or a list of nodes. Every result names its path."""
     if fields and mode not in ("parms", "changed"):
         raise ValueError(f"fields is read by mode 'parms' and mode 'changed', not by "
@@ -25,7 +27,8 @@ def run(paths, mode="info", parm=None, include_all_parms=False, object_name=None
         try:
             results.append({"path": path, "result": _one(
                 path, mode, parm, include_all_parms, object_name, field_name,
-                channel, start, end, pattern, has_expression, frames, fields, depth)})
+                channel, start, end, pattern, has_expression, frames, fields, depth,
+                after_parm)})
         except Exception as error:
             # A list must not lose the nodes after the one that failed.
             results.append({"path": path, "error": f"{type(error).__name__}: {error}"})
@@ -33,9 +36,17 @@ def run(paths, mode="info", parm=None, include_all_parms=False, object_name=None
 
 
 def _one(path, mode, parm, include_all_parms, object_name, field_name, channel, start, end,
-         pattern=None, has_expression=False, frames=None, fields=None, depth=None):
+         pattern=None, has_expression=False, frames=None, fields=None, depth=None,
+         after_parm=None):
+    if after_parm and mode != "time_dependency":
+        raise ValueError(f"after_parm is read by mode 'time_dependency', not by mode '{mode}'.")
     if mode == "time_dependency":
-        return nodes.time_dependency(path, frames)
+        report = nodes.time_dependency(path, frames)
+        if after_parm:
+            node = hou.node(path)
+            report["after_parm"] = timing.after_parm(after_parm,
+                                                     [node] + list(node.allSubChildren()))
+        return report
     if frames:
         # The same mode at each frame, with the playbar put back after.
         return timing.at_frames(frames, lambda: _one(

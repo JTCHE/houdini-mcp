@@ -12,9 +12,11 @@ MODES = ("stage", "prims", "prim", "search", "layer", "attribute", "composition"
 
 def run(path, mode="stage", prim_path=None, pattern=None, type_name=None,
         attr_name=None, root_prim="/", max_depth=3, layer_index=0, count=10,
-        include_attrs=False, frames=None):
+        include_attrs=False, frames=None, after_parm=None):
+    if after_parm and mode != "profile":
+        raise ValueError(f"after_parm is read by mode 'profile', not by mode '{mode}'.")
     arguments = (path, mode, prim_path, pattern, type_name, attr_name, root_prim,
-                 max_depth, layer_index, count, include_attrs)
+                 max_depth, layer_index, count, include_attrs, after_parm)
     reloaded = lop.reload_changed_layers()
     if reloaded and hou.node(path):
         hou.node(path).cook(force=True)
@@ -29,7 +31,7 @@ def run(path, mode="stage", prim_path=None, pattern=None, type_name=None,
 
 
 def _one(path, mode, prim_path, pattern, type_name, attr_name, root_prim, max_depth,
-         layer_index, count, include_attrs):
+         layer_index, count, include_attrs, after_parm=None):
     if mode == "stage":
         return lop.lop_stage_info(path)
     if mode == "prims":
@@ -63,7 +65,7 @@ def _one(path, mode, prim_path, pattern, type_name, attr_name, root_prim, max_de
     if mode == "lights":
         return lop.list_lights(path)
     if mode == "profile":
-        return lop.profile_chain(path)
+        return lop.profile_chain(path, after_parm)
     if mode == "transform":
         _needs(prim_path, "transform")
         return lop.world_transform(path, prim_path)
