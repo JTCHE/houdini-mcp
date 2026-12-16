@@ -763,21 +763,21 @@ def list_children(path, recursive=False):
 
 
 def find_nodes(pattern, node_type=None, root_path="/"):
-    """Find nodes matching a name pattern, optionally filtered by type."""
+    """The nodes under a root whose name matches `pattern`, with the pattern
+    rules of every other list (see match.matches). Nodes inside a locked asset
+    are its machinery, so they are left out."""
     root = hou.node(root_path)
     if not root:
         raise ValueError(f"Root not found: {root_path}")
-    matches = root.glob(pattern)
-    nodes = []
-    for n in matches:
-        if node_type and n.type().name() != node_type:
-            continue
-        nodes.append({
-            "name": n.name(),
-            "path": n.path(),
-            "type": n.type().name(),
-        })
-    return {"pattern": pattern, "count": len(nodes), "nodes": nodes}
+    nodes = [{"name": node.name(), "path": node.path(), "type": node.type().name()}
+             for node in root.allSubChildren(recurse_in_locked_nodes=False)
+             if match.matches(pattern, node.name())
+             and (not node_type or match.matches(node_type, node.type().name()))]
+    report = {"pattern": pattern, "count": len(nodes), "nodes": nodes[:TYPE_LIMIT]}
+    if len(nodes) > TYPE_LIMIT:
+        report["cut"] = (f"Only the first {TYPE_LIMIT} of {len(nodes)} nodes. Give a deeper "
+                         f"path or a narrower pattern.")
+    return report
 
 
 TYPE_LIMIT = 300

@@ -9,9 +9,9 @@ PARAMS = {
     "mode": 'One of "scene", "network", "children", "search", "node_types", "errors", '
             '"materials", "lights", "takes", "caches", "render_nodes", "viewports", "changes".',
     "path": 'A node path such as "/obj" or "/obj/geo1": the network to list or to search.',
-    "pattern": "search: the name to match, with * and ? as wildcards. network, node_types: "
-               'keep the names that match; "|" separates alternatives, for example '
-               '"*retarget*|*ik*".',
+    "pattern": "search, network, node_types: keep the names that match, with no case. * "
+               'and ? are wildcards, a text with no wildcard matches a part of the name, '
+               'and "|" separates alternatives, for example "*retarget*|*ik*".',
     "node_type": 'search, network: keep the nodes of this type, for example "null".',
     "compact": "network: return only the wires, one line each.",
     "category": 'node_types: the context, for example "Sop", "Object", "Lop" or "Driver".',
@@ -38,8 +38,9 @@ def tool(mode: str = "scene", path: str = None, pattern: str = None,
                          `pattern` and `node_type` keep some nodes;
                          compact=True gives only the wires.
         "children"     — the children of `path`. recursive=True walks down.
-        "search"       — nodes whose name matches `pattern`, under `path`.
-                         node_type filters by type name.
+        "search"       — nodes whose name matches `pattern`, at any depth
+                         under `path`, outside locked assets. node_type
+                         filters by type name.
         "node_types"   — the node types this Houdini has, for one `category`
                          such as "Sop", "Object", "Lop", "Driver". `pattern`
                          keeps the names or labels that match.
