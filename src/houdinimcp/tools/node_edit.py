@@ -10,7 +10,7 @@ MUTATES = True
 
 MODES = ("create", "delete", "copy", "move", "rename", "flags", "color", "layout",
          "insert", "place_chain", "wrangle", "material", "assign_material", "take",
-         "current_network", "note", "box", "split")
+         "current_network", "note", "box", "split", "material_builder")
 
 
 def run(items=None, mode="create", **defaults):
@@ -81,6 +81,10 @@ def _one(mode, item):
     if mode == "material":
         return nodes.set_material(item["path"], item.get("material_type", "principledshader"),
                                   item.get("name"), item.get("parameters"))
+    if mode == "material_builder":
+        return materials.material_builder(item.get("parent_path"),
+                                          item.get("material_type") or "karma",
+                                          item.get("name"), item.get("path"))
     if mode == "assign_material":
         return materials.assign_material(item["path"], item["material_path"])
     if mode == "take":

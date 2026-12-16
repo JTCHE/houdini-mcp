@@ -361,17 +361,23 @@ def lop_import(path, file, method="reference", prim_path=None):
     return {"imported": True, "path": node.path(), "file": file, "method": method}
 
 
-def profile_chain(path):
+def profile_chain(path, after_parm=None):
     """Each LOP node of the chain that ends at `path`, inputs first: its cook
     time, its prim count by type, and the prims it adds. It finds the node
     that makes a stage slow, such as a SOP Import that writes each packed
-    piece as its own Xform prim."""
+    piece as its own Xform prim. With `after_parm`, the time of the recook
+    that one parameter edit causes instead (see timing.after_parm)."""
     import time
+    from . import timing
     node = hou.node(path)
+    if node is None:
+        raise ValueError(f"Node not found: {path}")
     if not isinstance(node, hou.LopNode):
         raise ValueError(f"{path} is not a LOP node.")
     chain = [one for one in node.inputAncestors() if isinstance(one, hou.LopNode)]
     order = sorted(chain, key=lambda one: len(one.inputAncestors())) + [node]
+    if after_parm:
+        return {"path": path, **timing.after_parm(after_parm, order)}
     rows = []
     for one in order:
         started = time.perf_counter()

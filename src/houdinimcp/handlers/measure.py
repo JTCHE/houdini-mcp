@@ -1,6 +1,6 @@
-"""Measures that compare two geometries: a fingerprint before and after a
-change, edge stretch against a rest mesh, points inside a closed mesh, and
-the places where surfaces cross."""
+"""Measures that compare geometries: a fingerprint before and after a change,
+edge stretch against a rest mesh, points inside a closed mesh, the places where
+surfaces cross, and the speed of a pattern of values over frames."""
 import hashlib
 import itertools
 
@@ -339,3 +339,106 @@ def _attribute_numbers(geometry, name):
         return {"class": kind, "mean": _round(values.mean(0)), "min": _round(values.min(0)),
                 "max": _round(values.max(0))}
     return {"mean": None, "note": "no point or prim attribute of this name"}
+
+
+# ---------------------------------------------------------------------------
+# Pattern motion: how fast does a pattern of values slide through the points?
+
+def pattern_motion(path, attrib_name, along, frames, bins=None):
+    """The shift per frame of the pattern that the point attribute
+    `attrib_name` draws, along `along`: a point float attribute that holds a
+    place (such as curveu), or a direction [x, y, z] that P is measured on.
+
+    The values are averaged in `bins` (200) equal bands along that place at
+    each frame, and each pair of frames gives the shift with the best
+    correlation of the two profiles. A small shift between frames is clear
+    here when a picture of the frames does not show it.
+    """
+    wanted = timing.frame_list(frames)
+    if len(wanted) < 2 or not attrib_name or along is None:
+        raise ValueError('mode \'pattern_motion\' needs attrib_name, along (a place '
+                         'attribute such as "curveu", or a direction such as [1, 0, 0]) '
+                         'and frames: two frames or more.')
+    samples = [_place_and_value(path, attrib_name, along, frame) for frame in wanted]
+    low = min(float(place.min()) for place, _ in samples)
+    high = max(float(place.max()) for place, _ in samples)
+    count = int(bins or 200)
+    width = max(high - low, 1e-9) / count
+    profiles = [_profile(place, value, low, width, count) for place, value in samples]
+    pairs = []
+    for index in range(len(wanted) - 1):
+        shift, correlation = _best_shift(profiles[index], profiles[index + 1])
+        step = wanted[index + 1] - wanted[index]
+        pairs.append({"from": wanted[index], "to": wanted[index + 1],
+                      "shift_per_frame": round(shift * width / step, 6),
+                      "correlation": round(correlation, 3)})
+    speeds = [pair["shift_per_frame"] for pair in pairs]
+    mean = float(np.mean(speeds))
+    place = along if isinstance(along, str) else f"P along {along}"
+    report = {"path": path, "attrib": attrib_name, "along": along,
+              "band_width": round(width, 6), "mean_shift_per_frame": round(mean, 6),
+              "unit": f"units of {along}" if isinstance(along, str) else "scene units",
+              "direction": f"toward {'higher' if mean > 0 else 'lower'} {place}"
+              if mean else "no motion", "pairs": pairs}
+    weak = [pair["to"] for pair in pairs if pair["correlation"] < 0.5]
+    if weak:
+        report["warning"] = (f"The profiles do not match well at frames {weak}: the pattern "
+                             f"changes shape, or it moves by more than half the range. Read "
+                             f"closer frames.")
+    return report
+
+
+def _place_and_value(path, attrib_name, along, frame):
+    """The place of each point along `along`, and its value of `attrib_name`."""
+    _, geometry = resolve(path, frame)
+    attribute = geometry.findPointAttrib(attrib_name)
+    if attribute is None:
+        raise ValueError(f"{path} has no point attribute '{attrib_name}' at frame {frame}.")
+    value = np.array(geometry.pointFloatAttribValues(attrib_name)).reshape(-1, attribute.size())
+    # A vector draws its pattern with its length.
+    value = np.linalg.norm(value, axis=1) if attribute.size() > 1 else value[:, 0]
+    if isinstance(along, str):
+        place_attribute = geometry.findPointAttrib(along)
+        if place_attribute is None or place_attribute.size() != 1:
+            raise ValueError(f"along '{along}' must be a point float attribute of one "
+                             f"value on {path}, or give a direction [x, y, z].")
+        place = np.array(geometry.pointFloatAttribValues(along))
+    else:
+        direction = np.array(along, dtype=float)
+        place = _positions(geometry) @ (direction / np.linalg.norm(direction))
+    if not len(place):
+        raise ValueError(f"{path} has no points at frame {frame}.")
+    return place, value
+
+
+def _profile(place, value, low, width, count):
+    """The mean value in each band, NaN where a band holds no point."""
+    band = np.clip(((place - low) / width).astype(int), 0, count - 1)
+    total = np.bincount(band, value, count)
+    points = np.bincount(band, None, count)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(points > 0, total / points, np.nan)
+
+
+def _best_shift(before, after):
+    """The shift in bands from `before` to `after` with the best correlation,
+    refined between bands with a parabola, and that correlation."""
+    count = len(before)
+    lags = list(range(-count // 2, count // 2 + 1))
+    scores = []
+    for lag in lags:
+        first = before[max(0, -lag):count - max(0, lag)]
+        second = after[max(0, lag):count - max(0, -lag)]
+        valid = np.isfinite(first) & np.isfinite(second)
+        if valid.sum() < count // 4 or first[valid].std() == 0 or second[valid].std() == 0:
+            scores.append(-1.0)
+            continue
+        scores.append(float(np.corrcoef(first[valid], second[valid])[0, 1]))
+    best = int(np.argmax(scores))
+    shift = float(lags[best])
+    if 0 < best < len(scores) - 1:
+        left, middle, right = scores[best - 1], scores[best], scores[best + 1]
+        curve = left - 2 * middle + right
+        if curve < 0:
+            shift += 0.5 * (left - right) / curve
+    return shift, scores[best]

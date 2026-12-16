@@ -59,12 +59,9 @@ def get_network_overview(path="/obj", pattern=None, node_type=None, compact=Fals
         readers = sorted({reader.name() for reader in child.outputs()})
         if readers:
             info["outputs"] = readers
-        flags = [flag for flag, ask in (("display", "isDisplayFlagSet"),
-                                        ("render", "isRenderFlagSet"),
-                                        ("bypass", "isBypassed"))
-                 if getattr(child, ask, lambda: False)()]
-        if flags:
-            info["flags"] = flags
+        set_flags = flags(child)
+        if set_flags:
+            info["flags"] = set_flags
         nodes.append(info)
     dots = [{"dot": dot.name(), "from": dot.inputItem().name() if dot.inputItem() else None,
              "readers": len(dot.outputConnections())} for dot in network.networkDots()]
@@ -74,29 +71,59 @@ def get_network_overview(path="/obj", pattern=None, node_type=None, compact=Fals
     return report
 
 
-def get_cook_chain(path):
-    """Get the cook dependency chain for a node (inputs all the way up)."""
-    node = hou.node(path)
-    if not node:
+def flags(node):
+    """The display, render and bypass flags that are set on a node."""
+    return [flag for flag, ask in (("display", "isDisplayFlagSet"),
+                                   ("render", "isRenderFlagSet"),
+                                   ("bypass", "isBypassed"))
+            if getattr(node, ask, lambda: False)()]
+
+
+def upstream(path, depth=None):
+    """The nodes that `path` cooks from, nearest first, to `depth` steps.
+
+    A node comes once, at its shortest distance, however many branches read
+    it. A node can come through a wire or through a parameter that names it
+    (an Object Merge, a DOP source). A cache node also gives what it reads:
+    Load From Disk, the version, the file at this frame and whether it exists.
+    """
+    from . import cache
+
+    root = hou.node(path)
+    if not root:
         raise ValueError(f"Node not found: {path}")
-    chain = []
-    visited = set()
-
-    def _walk(n):
-        if n.path() in visited:
-            return
-        visited.add(n.path())
-        for inp in n.inputs():
-            if inp:
-                _walk(inp)
-        chain.append({
-            "name": n.name(),
-            "path": n.path(),
-            "type": n.type().name(),
-        })
-
-    _walk(node)
-    return {"path": path, "chain": chain}
+    most = 20 if depth is None else int(depth)
+    distance = {root.path(): 0}
+    queue = [root]
+    rows, cut = [], []
+    for node in queue:
+        inputs = [one for one in node.inputs() if one]
+        references = [one for one in node.references(include_children=False)
+                      if one not in inputs and one != node]
+        row = {"path": node.path(), "type": node.type().name(),
+               "depth": distance[node.path()], "flags": flags(node)}
+        if inputs:
+            row["inputs"] = [one.path() for one in inputs]
+        if references:
+            row["references"] = [one.path() for one in references]
+        if cache.is_cache(node):
+            row["cache"] = {key: value for key, value in cache.describe_cache(node).items()
+                            if key not in ("path", "type", "unexpanded")}
+        rows.append(row)
+        if distance[node.path()] == most:
+            if inputs or references:
+                cut.append(node.path())
+            continue
+        for one in inputs + references:
+            if one.path() not in distance:
+                distance[one.path()] = distance[node.path()] + 1
+                queue.append(one)
+    report = {"path": path, "count": len(rows), "nodes": rows}
+    if cut:
+        report["not_walked"] = (f"{len(cut)} nodes at depth {most} have inputs that were "
+                                f"not read: {', '.join(cut[:10])}. Raise depth, or call "
+                                f"upstream on one of them.")
+    return report
 
 
 def explain_node(path):

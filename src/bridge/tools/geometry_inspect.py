@@ -15,12 +15,14 @@ PARAMS = {
     "mode": 'One of "summary", "points", "prims", "attrib", "groups", "group_members", '
             '"bbox", "intrinsics", "nearest", "skeleton", "compare", "try", "volume_stats", '
             '"volume_voxels", "volume_sample", "volume_compare", "image", "volume", "export", '
-            '"fingerprint", "stretch", "inside", "crossings", "distance", "changes".',
+            '"fingerprint", "stretch", "inside", "crossings", "distance", "changes", '
+            '"pattern_motion".',
     "start": "points, prims, attrib: the first element. Page with it.",
     "count": "points, prims: how many elements. Keep it small: a large read is slow.",
     "attribs": 'points: the attributes to return, for example ["P", "Cd"]. changes: the '
                'attributes whose mean, min and max to follow.',
-    "attrib_name": "attrib, try: the attribute to read. try reads it on the result.",
+    "attrib_name": "attrib, try: the attribute to read. try reads it on the result. "
+                   "pattern_motion: the point attribute that draws the pattern.",
     "attrib_class": 'attrib, try: "point", "prim", "vertex" or "detail".',
     "group_name": "group_members: the group to read.",
     "group_type": 'groups, group_members: "point", "prim", "vertex" or "edge".',
@@ -50,7 +52,10 @@ PARAMS = {
                  "that holds `against`, such as a collider SDF.",
     "steps": 'try: a list of {"node_type": ..., "parameters": {...}} to run on the geometry. '
              "A menu takes its token or its index. Nothing changes in the scene.",
-    "bins": "volume_stats, volume_sample, volume_compare: a count of equal bands, or a list "
+    "along": 'pattern_motion: where the pattern moves: a point float attribute that '
+             'holds a place, such as "curveu", or a direction [x, y, z] for P.',
+    "bins": "pattern_motion: the count of bands along `along` (200). "
+            "volume_stats, volume_sample, volume_compare: a count of equal bands, or a list "
             "of band edges, for example [-1, 0, 0.05, 0.15, 0.25].",
     "limit": "attrib: how many values (10). volume_voxels: how many numbers before the array "
              "is thinned. volume_sample: return the values when there are at most this many "
@@ -81,7 +86,7 @@ def tool(path: Union[str, List[str]], mode: str = "summary", start: int = 0, cou
          positions: List[List[float]] = None, from_node: str = None,
          steps: List[Dict[str, Any]] = None, bins: Union[int, List[float]] = None, limit: int = None,
          reduce: str = None, threshold: float = None, renamed: Dict[str, str] = None,
-         split_by: str = None) -> str:
+         split_by: str = None, along: Union[str, List[float]] = None) -> str:
     """Read the geometry that a node produces. This cooks the node.
 
     Use it to confirm that a node made what you expected: the point count, an
@@ -180,6 +185,13 @@ def tool(path: Union[str, List[str]], mode: str = "summary", start: int = 0, cou
                            number changes by more than `threshold` (0.2)
                            from the frame before: pops, flicker and hard
                            stops that one frame does not show.
+        "pattern_motion" — how fast the pattern of `attrib_name` slides
+                           through the points, over `frames` (two or more):
+                           the shift per frame `along` a place attribute
+                           (curveu) or a direction [x, y, z], with its sign
+                           and the correlation of each pair. Check an
+                           animated noise offset with it: a picture does not
+                           show a small shift.
 
     Returns JSON. A large read is slow: keep `count` small and page with
     `start`.
@@ -193,5 +205,5 @@ def tool(path: Union[str, List[str]], mode: str = "summary", start: int = 0, cou
         "match_attrib": match_attrib, "pattern": pattern, "name": name, "names": names,
         "positions": positions, "from_node": from_node, "steps": steps, "bins": bins,
         "limit": limit, "reduce": reduce, "threshold": threshold, "renamed": renamed,
-        "split_by": split_by,
+        "split_by": split_by, "along": along,
     }, timeout=300.0)

@@ -11,7 +11,8 @@ MUTATES = False
 MODES = ("summary", "points", "prims", "attrib", "groups", "group_members", "bbox",
          "intrinsics", "nearest", "skeleton", "compare", "try", "volume_stats",
          "volume_voxels", "volume_sample", "volume_compare", "image", "volume", "export",
-         "fingerprint", "stretch", "inside", "crossings", "distance", "changes")
+         "fingerprint", "stretch", "inside", "crossings", "distance", "changes",
+         "pattern_motion")
 
 
 def run(path, mode="summary", frames=None, output=None, **options):
@@ -34,6 +35,9 @@ def run(path, mode="summary", frames=None, output=None, **options):
         # One table over the frames, not one answer for each frame.
         return _each(path, lambda one: measure.changes(one, frames, options.get("attribs"),
                                                        options.get("threshold")))
+    if mode == "pattern_motion":
+        return _each(path, lambda one: measure.pattern_motion(
+            one, options.get("attrib_name"), options.get("along"), frames, options.get("bins")))
     if isinstance(path, str):
         return _read(path, mode, frames, options)
     results = []
