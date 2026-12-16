@@ -14,6 +14,25 @@ from .. import protocol, watchdog
 from . import parameters
 
 LIMIT = 20_000
+# HScript commands that crash a Houdini with a window. gpumem reads the memory
+# of the viewport renderer: with a Karma XPU viewport, Houdini 22.0 crashed in
+# GUI_GeoRender::gpuMemoryUsage.
+CRASH_IN_WINDOW = ("gpumem",)
+
+
+def refuse_crashing(code):
+    """Refuse code that names a command which crashes a Houdini with a window.
+    The user loses the work after the last save, so the check runs before the
+    code, also in Python, which reaches HScript through hou.hscript."""
+    if not code or not hou.isUIAvailable():
+        return
+    for command in CRASH_IN_WINDOW:
+        if re.search(rf"\b{command}\b", code):
+            raise ValueError(
+                f"The code uses '{command}', and this command crashed a Houdini with a "
+                f"window. Nothing ran. Read the GPU memory of each Houdini with session "
+                f"action='list', or run the command in a headless Houdini (session "
+                f"action='start').")
 
 
 class _Live(io.StringIO):
@@ -215,6 +234,7 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
                              f"must exist on the machine that runs Houdini.")
         with open(file, encoding="utf-8") as handle:
             code = handle.read()
+        refuse_crashing(code)
     if not code:
         raise ValueError("Give source, the code to run, or file, a path to a script.")
 
