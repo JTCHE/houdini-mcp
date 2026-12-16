@@ -3,7 +3,7 @@ import json
 import os
 import subprocess
 import sys
-from typing import List
+from typing import List, Union
 
 from mcp.types import ToolAnnotations
 
@@ -13,14 +13,27 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "start", "progress", "settings", "create", "watch", "stats", "compare".',
-    "path": "start, progress, settings: the ROP node.",
+    "mode": 'One of "start", "playblast", "progress", "settings", "create", "watch", "stats", '
+            '"compare".',
+    "path": "start, progress, settings: the ROP node. playblast: the SOP node to draw.",
     "frame_range": "start: [start, end] or [start, end, step]. Without it the ROP renders "
                    "its own range.",
     "res_scale": "start: a fraction of the resolution for this render only, 0.5 is half.",
     "wait": "start: return when every image is complete, with its render stats.",
     "background": "start: render the saved .hip file in a separate hython, so Houdini "
-                  "stays free. The scene must have no unsaved changes.",
+                  "stays free. The scene must have no unsaved changes. playblast: return "
+                  "at once with the pid and the log.",
+    "camera": "start, playblast: the camera for this render only. An OBJ camera, or a LOP "
+              "camera as '<LOP node>:<prim path>' (scene_overview mode 'cameras').",
+    "movie": "start (OpenGL ROP), playblast: the .mp4 file to write from the frames.",
+    "fps": "start, playblast: the frame rate of the movie. Default: the scene's.",
+    "backdrop": "start, playblast: what the alpha of the frames goes over in the movie: "
+                'a viewport colour scheme ("dg", "light", ...), one RGB from 0 to 1, or '
+                '[top RGB, bottom RGB]. Default "dg", the Dark Grey viewport.',
+    "rop": "playblast: an OpenGL ROP whose camera, lights and size to use, as it is.",
+    "resolution": "playblast: [width, height]. Default: the size of the ROP.",
+    "review_png": "start with wait: also write each image through the default OCIO "
+                  "display and view, as <name>_review.png.",
     "reference": "compare: the image to compare `output_path` with.",
     "render_type": 'create: the ROP kind, for example "opengl", "karma", "mantra" or "ifd".',
     "name": "create: the name of the new ROP.",
@@ -35,7 +48,10 @@ PROCESS_NAMES = ("husk", "mantra-bin")
 def tool(mode: str = "start", path: str = None, frame_range: List[float] = None,
          render_type: str = "opengl", name: str = None, parent_path: str = "/out",
          output_path: str = None, res_scale: float = None, wait: bool = False,
-         reference: str = None, background: bool = False) -> str:
+         reference: str = None, background: bool = False, camera: str = None,
+         movie: str = None, fps: float = None,
+         backdrop: Union[str, List[float], List[List[float]]] = None, rop: str = None,
+         resolution: List[int] = None, review_png: bool = False) -> str:
     """Start a render, read its settings, or watch it run.
 
     Use it for a final picture through a ROP node. For a fast look at the
@@ -54,6 +70,25 @@ def tool(mode: str = "start", path: str = None, frame_range: List[float] = None,
                      its pid and log: the session stays free for the user
                      and for other calls while the stage cooks and husk
                      renders. Follow it with "watch".
+                     An OpenGL ROP: the result has the seconds per frame and
+                     `pixels` (the share of pixels with alpha 0, the share of
+                     drawn pixels at full white), and a warning for an empty,
+                     flat or clamped frame: such a ROP can write empty frames
+                     with no error. `movie` writes an .mp4 with the alpha put
+                     over `backdrop`. Other ROPs: `colour` is the OCIO config,
+                     the rendering space and the default display and view; a
+                     PNG or JPEG output gets a warning, because the renderer
+                     writes scene linear values into it with no view
+                     transform. Render to EXR with `review_png=true` for a
+                     picture to judge colour.
+        "playblast" — draw the SOP node at `path` through `camera` (or the
+                     camera of the OpenGL ROP `rop`) into a movie, in a
+                     separate hython that opens the saved .hip file. The
+                     scene gets no node: the object that merges the SOP, the
+                     ROP and a distant light (when /obj has no light) live
+                     only in that hython. Returns the movie, the seconds per
+                     frame, the point and primitive counts of the SOP at the
+                     first frame, and the pixel statistics.
         "progress" — what the ROP reports about the render.
         "settings" — the output file, the camera, the resolution and the
                      range of the ROP; the render delegate that really runs
@@ -91,7 +126,10 @@ def tool(mode: str = "start", path: str = None, frame_range: List[float] = None,
                                 "render_type": render_type, "name": name,
                                 "parent_path": parent_path, "output_path": output_path,
                                 "res_scale": res_scale, "wait": wait,
-                                "reference": reference, "background": background},
+                                "reference": reference, "background": background,
+                                "camera": camera, "movie": movie, "fps": fps,
+                                "backdrop": backdrop, "rop": rop, "resolution": resolution,
+                                "review_png": review_png},
                      timeout=1800.0)
 
 

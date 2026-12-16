@@ -1,12 +1,13 @@
 """Lists: what is in the scene, and what the scene can use."""
 from . import unknown_mode
-from ..handlers import (cache, changes, context, lop, materials, nodes, rendering, scene,
+from ..handlers import (cache, cameras, changes, context, lop, materials, nodes, rendering, scene,
                         takes, viewport)
 
 MUTATES = False
 
 MODES = ("scene", "network", "children", "search", "node_types", "errors",
-         "materials", "lights", "takes", "caches", "render_nodes", "viewports", "changes")
+         "materials", "lights", "takes", "caches", "render_nodes", "cameras", "viewports",
+         "changes")
 
 
 def run(mode="scene", path=None, pattern=None, node_type=None, category=None,
@@ -38,6 +39,8 @@ def run(mode="scene", path=None, pattern=None, node_type=None, category=None,
         return cache.list_caches(path or "/obj")
     if mode == "render_nodes":
         return rendering.list_render_nodes()
+    if mode == "cameras":
+        return cameras.list_cameras()
     if mode == "changes":
         if not path:
             raise ValueError("mode 'changes' needs path, the network to watch.")
