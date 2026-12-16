@@ -19,6 +19,9 @@ Rules that `place` follows (the way an artist lays out a SOP network by hand):
 6. A node with no input sits one row above, one column right of its reader.
 7. No two nodes share a slot (a slot is wide enough for the node name).
 8. New nodes go next to what they connect to, never in a far free area.
+9. A wire that runs more than two rows down its own column hangs on two dots
+   left of the column (the names are on the right). A longer wire takes a
+   lane further left.
 
 `layout` moves only the nodes it is given. Its top-left corner stays. The
 first input of a node is always straight above it; other inputs go to the
@@ -35,6 +38,8 @@ right. `place` is for new nodes: there, other nodes move down to make room.
 import math
 
 import hou
+
+from . import fit
 
 COLUMN_STEP = 3.6   # horizontal distance between two nodes in the same row;
                     # wide enough that a node name does not cover its neighbour
@@ -54,9 +59,11 @@ DESCRIPTIVE = {"object_merge": "objpath1", "file": "file", "filecache": "file",
                "alembic": "fileName", "filemerge": "file", "rop_geometry": "sopoutput",
                "usdimport": "filepath1", "sopimport": "soppath", "fetch": "source",
                "objectmerge": "objpath1"}
-# Node types whose job is the end of a chain: they feed nothing on purpose.
+# Node types that feed nothing on purpose: the end of a chain, and the input
+# node of a subnet (a Material Builder), whose inputs are often not used.
 TERMINAL = ("output", "null", "rop_", "filecache", "usdrender", "karma", "opengl",
-            "ifd", "geometry", "alembic_rop", "fbx", "subnet", "matnet", "ropnet")
+            "ifd", "geometry", "alembic_rop", "fbx", "subnet", "matnet", "ropnet",
+            "subinput")
 
 
 # ---------------------------------------------------------------------------
@@ -465,6 +472,7 @@ def layout(parent=None, nodes=None, origin=None):
                                          origin[1] - column[node] * across))
 
     moved = _moved_since(before)
+    hang_long_wires(nodes)
     _notes(parent, notes)
     for frame in parent.networkBoxes():
         if any(item.path() in moved for item in frame.items() if isinstance(item, hou.Node)):
@@ -587,7 +595,54 @@ def place(nodes):
             _push_down(reader, y - ROW_STEP, skip=set(nodes) - {reader})
 
     _align_side_branches(nodes)
+    hang_long_wires(set(nodes) | {reader for node in nodes for reader in _readers(node)})
     return _moved_since(before)
+
+
+HANG_GAP = 1.2      # from the left edge of a column to its first dot lane
+LANE_STEP = 0.5     # between two dot lanes left of one column
+
+
+def _between(source, reader, dots, children):
+    """The nodes of the column that a wire passes when it runs more than two
+    rows down one column with no dots, else []. Such a wire reads as part of
+    the column, so it must hang on dots left of it."""
+    if dots or not _vertical(source.parent()):
+        return []
+    x, top, bottom = _pos(source)[0], _pos(source)[1], _pos(reader)[1]
+    if abs(_pos(reader)[0] - x) >= SLOT_X / 2 or top - bottom < ROW_STEP * 2.5:
+        return []
+    return [node for node in children if node not in (source, reader)
+            and abs(_pos(node)[0] - x) < SLOT_X / 2 and bottom < _pos(node)[1] < top]
+
+
+def hang_long_wires(readers):
+    """A long wire into `readers` in one column (see _between) goes through
+    two "hanging" dots on the left, because the names and flags are on the
+    right: one under the source, one above the reader. A longer wire takes a
+    lane further left, so the lanes nest and never cross."""
+    readers = [node for node in readers if isinstance(node, hou.Node)]
+    if not readers:
+        return
+    network = readers[0].parent()
+    children = list(network.children())
+    long_wires = [(source, output, reader, index)
+                  for source, output, reader, index, dots in _wires(readers)
+                  if _between(source, reader, dots, children)]
+    for source, output, reader, index in sorted(
+            long_wires, key=lambda wire: _pos(wire[0])[1] - _pos(wire[2])[1]):
+        top, bottom = _pos(source)[1], _pos(reader)[1]
+        lane = _pos(source)[0] - HANG_GAP
+        while any(abs(_pos(dot)[0] - lane) < LANE_STEP / 2 and bottom - 1 < _pos(dot)[1] < top + 1
+                  for dot in network.networkDots()):
+            lane -= LANE_STEP
+        upper = network.createNetworkDot()
+        upper.setInput(source, output)
+        upper.setPosition(hou.Vector2(lane, top - ROW_STEP * 0.4))
+        lower = network.createNetworkDot()
+        lower.setInput(upper)
+        lower.setPosition(hou.Vector2(lane, bottom + _size(reader)[1] + ROW_STEP * 0.45))
+        reader.setInput(index, lower)
 
 
 def _align_side_branches(nodes):
@@ -668,6 +723,7 @@ def place_chain(chain, reader, index=0):
         x += COLUMN_STEP
     for node, y in zip(chain, spots):
         node.setPosition(hou.Vector2(x, y))
+    hang_long_wires(chain + [reader])
     return {"moved": _moved_since(before)}
 
 
@@ -762,17 +818,27 @@ def problems(network, nodes=None):
     vertical = _vertical(network)
     curved = rounded(network)
     boxes = {item: box(item) for item in children}
+    shapes = {item: _shape(item) for item in children}
     for source, output, reader, index, via in _wires(children):
         if not (reader in mine or source in mine):
             continue
         if vertical and _pos(reader)[1] > _pos(source)[1] - 0.2 and not via:
             faults.append(f"{reader.name()} is not below its input {source.name()}")
+        between = _between(source, reader, via, children)
+        if between:
+            faults.append(f"the wire {source.name()} -> {reader.name()} runs down its column "
+                          f"past {between[0].name()}: hang it on two dots left of the column, "
+                          f"one under {source.name()} and one above {reader.name()}")
+        if via and vertical and abs(_pos(reader)[0] - _pos(source)[0]) < SLOT_X / 2 and any(
+                _pos(dot)[0] > _pos(source)[0] + _size(source)[0] for dot in via):
+            faults.append(f"the dots of the wire {source.name()} -> {reader.name()} lie right "
+                          f"of the column, on the node names: put the dot lane left of it")
         # Each leg of the wire, through its dots.
         points = wire_line([_out_point(source, output)] + [_pos(dot) for dot in reversed(via)] +
                            [_in_point(reader, index)], curved)
         for p, q in zip(points, points[1:]):
-            behind = next((item for item in children if item not in (source, reader) and
-                           _crosses(p, q, _shape(item))), None)
+            behind = next((item for item, shape in shapes.items()
+                           if item not in (source, reader) and _crosses(p, q, shape)), None)
             if behind is not None:
                 faults.append(f"the wire {source.name()} -> {reader.name()} passes behind "
                               f"{behind.name()}")
@@ -802,6 +868,7 @@ def problems(network, nodes=None):
             faults.append(f"{node.name()} has a node comment: put the text in a sticky note "
                           f"(node_edit mode note) and clear the comment")
     faults += _box_faults(network, children, None if nodes is None else mine)
+    faults += fit.problems(network, children, None if nodes is None else mine)
     if network.childTypeCategory() == hou.sopNodeTypeCategory() and not any(
             node.type().name() == "output" for node in children):
         shown = next((node for node in children if node in mine and node.isDisplayFlagSet()), None)
@@ -821,8 +888,11 @@ def _box_faults(network, children, mine=None):
     frames = list(network.networkBoxes())
     members = {frame: {item for item in frame.items() if isinstance(item, hou.Node)}
                for frame in frames}
+    # A box that holds or covers one of `mine`.
+    relevant = [frame for frame in frames if mine is None or members[frame] & mine or any(
+        _overlap(_shape(frame), _shape(node)) for node in mine if isinstance(node, hou.Node))]
     for frame in frames:
-        if mine is not None and not members[frame] & mine:
+        if frame not in relevant:
             continue
         title = frame.comment()
         if len(title) > 24 or len(title.split()) > 3:
@@ -835,11 +905,14 @@ def _box_faults(network, children, mine=None):
             faults.append(f"the box {title or frame.name()!r} sits inside the box "
                           f"{inner.comment() or inner.name()!r}: never put a box in a box")
         for other in frames:
-            if other != frame and other.name() > frame.name() and \
+            # Each pair once, named in one order, also when only one is relevant.
+            if other != frame and (other.name() > frame.name() or other not in relevant) and \
                     other != inner and other.parentNetworkBox() != frame and \
                     _overlap(_shape(frame), _shape(other)):
-                faults.append(f"the boxes {title or frame.name()!r} and "
-                              f"{other.comment() or other.name()!r} overlap")
+                first, second = sorted((frame, other), key=lambda one: one.name())
+                faults.append(f"the boxes {first.comment() or first.name()!r} and "
+                              f"{second.comment() or second.name()!r} overlap: a box never "
+                              f"covers or holds another box")
         for node in children:
             if node not in members[frame] and _overlap(_shape(frame), _shape(node)) and \
                     not any(node in members[o] and _overlap(_shape(o), _shape(frame))
