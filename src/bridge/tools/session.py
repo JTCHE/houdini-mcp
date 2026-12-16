@@ -20,13 +20,15 @@ PARAMS = {
     "hip": "start and start_gui: the .hip file to open.",
     "port": "attach: the port of the Houdini to talk to, from list. interrupt: the "
             "Houdini to interrupt, when not the attached one.",
+    "minimized": "start_gui: minimize the window when the plugin starts. capture draws "
+                 "in it all the same.",
     "version": 'start and start_gui: the Houdini release, for example "21.0" or '
                '"21.0.829".',
 }
 
 
 def tool(action: str = "status", hip: str = None, port: int = None,
-         version: str = None) -> str:
+         version: str = None, minimized: bool = False) -> str:
     """Report the Houdini sessions, choose one, or start, stop or interrupt one.
 
     Use it first when a tool says that Houdini is not reachable, and use it to
@@ -71,6 +73,9 @@ def tool(action: str = "status", hip: str = None, port: int = None,
                       answer, up to 4 minutes. It opens the .hip file at `hip`
                       when you give one, it stays open when the bridge stops,
                       and the bridge attaches to it. `version` as for "start".
+                      With `minimized`, the window minimizes itself and covers
+                      no window of the user, and capture still draws in it:
+                      the safe place for viewport tests while a person works.
         "stop"      — stop the headless Houdini that this bridge started. A
                       Houdini that you started yourself, or with "start_gui", is
                       not touched.
@@ -88,7 +93,7 @@ def tool(action: str = "status", hip: str = None, port: int = None,
     if action == "start":
         done = _start(hip, version)
     elif action == "start_gui":
-        done = start_gui(hip, version)
+        done = start_gui(hip, version, minimized)
     elif action == "attach":
         if not port:
             return "action 'attach' needs a port. Call action='list' to see the ports."

@@ -32,6 +32,15 @@ def identity() -> dict:
 _set_mode = hou.setUpdateMode
 
 
+def user_update_mode():
+    """The update mode that the user set: "AutoUpdate", "OnMouseUp" or "Manual".
+    A call runs in AutoUpdate (see _run), so a tool cannot read the setting
+    itself while it runs. The setter is replaced only while a manual mode waits."""
+    if hou.setUpdateMode is not _set_mode:
+        return "Manual"
+    return hou.updateModeSetting().name()
+
+
 def _manual():
     """[True] in a GUI in manual update mode: a list, so a call that sets the
     mode can empty it. False otherwise."""

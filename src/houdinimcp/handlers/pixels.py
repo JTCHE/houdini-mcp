@@ -44,3 +44,12 @@ def warnings(path):
         return found, [f"{path}: {found['clamped_share']:.0%} of the drawn pixels are at full "
                        f"white. The picture is clamped and its detail is lost."]
     return found, []
+
+
+def spread(path):
+    """The standard deviation of the brightness of a picture, from 0 to 255.
+    Near 0 the picture is one colour, also when noise or a soft gradient makes
+    its pixels differ a little."""
+    pixels = read(path)
+    colour = pixels[..., :3] if pixels.shape[-1] >= 3 else pixels[..., :1]
+    return round(float(colour.mean(axis=-1).std() * 255.0), 2)
