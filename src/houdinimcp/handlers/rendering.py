@@ -2,14 +2,12 @@
 
 import json
 import os
-import subprocess
-import sys
 import time
 
 import hou
 
-from .. import protocol
-from . import karma, parameters
+from . import cameras, child, karma, ocio, parameters, pixels, viewport
+from . import movie as encoder
 
 
 def list_render_nodes():
@@ -18,11 +16,11 @@ def list_render_nodes():
     if not out_node:
         return {"count": 0, "nodes": []}
     nodes = []
-    for child in out_node.children():
+    for rop in out_node.children():
         nodes.append({
-            "name": child.name(),
-            "path": child.path(),
-            "type": child.type().name(),
+            "name": rop.name(),
+            "path": rop.path(),
+            "type": rop.type().name(),
         })
     return {"count": len(nodes), "nodes": nodes}
 
@@ -190,7 +188,7 @@ def _output_parm(node):
     return next((node.parm(name) for name in OUTPUT_PARMS if node.parm(name) is not None), None)
 
 
-def _frames(node, frame_range):
+def frames_of(node, frame_range):
     """The frames that a render of `node` writes."""
     if frame_range:
         start, end = frame_range[0], frame_range[1]
@@ -241,17 +239,22 @@ def _put_back(held):
             parm.set(value)
 
 
-def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=False):
-    """Render a ROP node. `output_path` and `res_scale` hold for this render
-    only: the ROP gets its own values back when render() returns, which is
-    after husk got its command line. With `wait`, a generator that returns when
-    every image is complete, with a summary of husk:render_stats."""
+def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=False,
+                 movie=None, fps=None, backdrop=None, camera=None, review_png=False):
+    """Render a ROP node. `output_path`, `res_scale` and `camera` hold for
+    this render only: the ROP gets its own values back when render() returns,
+    which is after husk got its command line. With `wait`, a generator that
+    returns when every image is complete, with a summary of husk:render_stats.
+    An OpenGL ROP renders before render() returns: its frames are read, and
+    with `movie` put over `backdrop` and encoded."""
     global _gl_rendered
     node = hou.node(path)
     if not node:
         raise ValueError(f"Node not found: {path}")
-    if node.type().name() == "opengl" and not hou.isUIAvailable() \
-            and hou.applicationVersion()[0] >= 22:
+    opengl = node.type().name() == "opengl"
+    if movie and not opengl:
+        raise ValueError(f"movie needs an OpenGL ROP, and {path} is a {node.type().name()}.")
+    if opengl and not hou.isUIAvailable() and hou.applicationVersion()[0] >= 22:
         # hython 22.0 stops with a segmentation fault on the second OpenGL ROP
         # render in one process, and the unsaved scene is lost.
         if _gl_rendered:
@@ -261,9 +264,11 @@ def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=
                 "Render the whole range in one call, or use capture (it draws in a "
                 "new hython).")
         _gl_rendered = True
-    frames = _frames(node, frame_range)
+    frames = frames_of(node, frame_range)
     output = _output_parm(node)
     values = _scale_values(node, res_scale) if res_scale else {}
+    if movie and not output_path and not _writes_files(output, frames):
+        output_path = viewport.new_file("mcp_frames", ".$F4.png")
     if output_path:
         if output is None:
             raise ValueError(f"{node.path()} has none of the output parameters {OUTPUT_PARMS}.")
@@ -271,6 +276,12 @@ def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=
             raise ValueError(f"{len(frames)} frames would all write {output_path}. Put $F4 in "
                              f"output_path.")
         values[output.name()] = output_path
+    made = None
+    if camera:
+        if node.parm("camera") is None:
+            raise ValueError(f"{node.path()} has no camera parameter.")
+        camera_node, made = cameras.object_for(camera)
+        values["camera"] = camera_node.path()
     held = _hold([node.parm(name) for name in values])
     started = time.time()
     try:
@@ -286,37 +297,65 @@ def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=
             node.render()
     finally:
         _put_back(held)
+        if made is not None:
+            made.destroy()
     report = {"path": path, "frames": [frames[0], frames[-1]],
               "files": files[:3] + ([f"... {len(files) - 3} more"] if len(files) > 3 else [])}
     if values:
         report["for_this_render_only"] = values
+    if opengl:
+        report["seconds_per_frame"] = round((time.time() - started) / len(frames), 3)
+        report.update(_pixel_report(files))
+        if movie:
+            report["movie"] = encoder.encode(files, movie, fps or hou.fps(), backdrop)
+        return report
+    report["colour"] = ocio.colour_management()
+    warning = ocio.display_format_warning(files)
+    if warning:
+        report["warnings"] = [warning]
     if not wait:
+        if review_png:
+            raise ValueError("review_png reads the finished images: give wait=true.")
         report["note"] = ("The render can go on in husk after this call. Use wait=true, or "
                           "render mode 'watch' with the file.")
         return report
     if not files:
         raise ValueError(f"wait needs the image file, and {node.path()} names none. Give "
                          f"output_path.")
-    return _waited(report, files, started)
+    return _waited(report, files, started, review_png)
 
 
-# A separate hython runs this: it opens the saved scene and renders the ROP
-# with the same overrides as a render in the session.
-BACKGROUND = r'''
-import json, sys, hou
-args = json.loads(sys.argv[1])
-sys.path.insert(0, args["plugin"])
-hou.hipFile.load(args["hip"], suppress_save_prompt=True, ignore_load_warnings=True)
-from houdinimcp.handlers import rendering
-print(json.dumps(rendering.start_render(args["path"], args["frame_range"], args["output_path"],
-                                        args["res_scale"]), default=str), flush=True)
-print("MCP: render done", flush=True)
-'''
+def _writes_files(output, frames):
+    """True when the output parameter names a file for each frame, not MPlay."""
+    if output is None:
+        return False
+    first = output.evalAtFrame(frames[0])
+    return bool(first) and first != "ip" and (len(frames) == 1 or
+                                              first != output.evalAtFrame(frames[-1]))
 
 
-def start_background(path, frame_range=None, output_path=None, res_scale=None):
+def _pixel_report(files):
+    """The mean pixel statistics of the frames, and a warning for each kind of
+    bad frame. An OpenGL ROP can write empty frames and report no error."""
+    found = [pixels.warnings(path) for path in files if os.path.isfile(path)]
+    missing = len(files) - len(found)
+    report = {}
+    if found:
+        report["pixels"] = {key: round(sum(one[0][key] for one in found) / len(found), 4)
+                            for key in ("alpha_zero_share", "clamped_share")}
+    bad = [text for _statistics, texts in found for text in texts]
+    warnings = ([f"{missing} of {len(files)} frames were not written."] if missing else [])
+    if bad:
+        warnings.append(f"{len(bad)} of {len(files)} frames are bad. First: {bad[0]}")
+    if warnings:
+        report["warnings"] = warnings
+    return report
+
+
+def start_background(path, **options):
     """Render the ROP in a separate hython that opens the saved .hip file, so
-    this session stays free while the stage cooks and husk renders."""
+    this session stays free while the stage cooks and husk renders. `options`
+    are the arguments of start_render."""
     node = hou.node(path)
     if not node:
         raise ValueError(f"Node not found: {path}")
@@ -325,38 +364,23 @@ def start_background(path, frame_range=None, output_path=None, res_scale=None):
         # window to keep free.
         raise ValueError("background=true is for a Houdini with a window. Render in this "
                          "session: drop background.")
-    hip = hou.hipFile.path()
-    if hou.hipFile.hasUnsavedChanges() or not os.path.isfile(hip):
-        raise ValueError("A background render opens the .hip file on disk, and this session "
-                         "has changes that are not in it. Save first (scene_file mode "
-                         "'save', when the user agrees), or render in the session.")
-    hython = os.path.join(hou.getenv("HFS"), "bin",
-                          "hython.exe" if sys.platform == "win32" else "hython")
-    folder = os.path.join(protocol.data_dir(), "renders")
-    os.makedirs(folder, exist_ok=True)
-    log = os.path.join(folder, f"{node.name()}_{time.strftime('%Y%m%d_%H%M%S')}.log")
-    plugin = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    args = {"hip": hip, "plugin": plugin, "path": path, "frame_range": frame_range,
-            "output_path": output_path, "res_scale": res_scale}
-    detach = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
-              if sys.platform == "win32" else {"start_new_session": True})
-    with open(log, "w") as handle:
-        process = subprocess.Popen([hython, "-c", BACKGROUND, json.dumps(args)],
-                                   stdout=handle, stderr=subprocess.STDOUT,
-                                   stdin=subprocess.DEVNULL, **detach)
-    frames = _frames(node, frame_range)
+    hip, _warning = child.saved_hip(allow_unsaved=False)
+    process, log = child.start("rendering", "start_render", {"path": path, **options},
+                               node.name(), hip)
+    frames = frames_of(node, options.get("frame_range"))
     output = _output_parm(node)
+    output_path = options.get("output_path")
     files = ([output_path.replace("$F4", f"{int(frame):04d}") for frame in frames] if output_path
              else [output.evalAtFrame(frame) for frame in frames] if output else [])
     return {"path": path, "background": True, "pid": process.pid, "log": log,
-            "frames": [frames[0], frames[-1]],
+            "frames": [frames[0], frames[-1]], "movie": options.get("movie"),
             "files": files[:3] + ([f"... {len(files) - 3} more"] if len(files) > 3 else []),
             "note": "A separate hython renders the saved scene; this session stays free. "
-                    "The log ends with 'MCP: render done'. Follow the images with render "
-                    "mode 'watch' and output_path."}
+                    f"The log ends with a line that starts '{child.RESULT_MARK}'. Follow "
+                    "the images with render mode 'watch' and output_path."}
 
 
-def _waited(report, files, started):
+def _waited(report, files, started, review_png=False):
     deadline = time.time() + WAIT_LIMIT
     while not all(_complete(one, started) for one in files):
         if time.time() > deadline:
@@ -370,6 +394,8 @@ def _waited(report, files, started):
     stats = render_stats(files[-1])
     if stats:
         report["render_stats"] = stats
+    if review_png:
+        report["review_png"] = [ocio.review_png(one) for one in files]
     return report
 
 
