@@ -18,6 +18,40 @@ OUTPUT_PARMS = ("sopoutput", "file", "filename", "picture", "dopoutput",
 WRITE_BUTTONS = ("execute", "render", "save")
 
 
+# The user keeps Load from Disk on. A File Cache that must pass its input
+# through is bypassed: a bypassed node shows in the network, a toggle does not.
+LOAD_FROM_DISK = "loadfromdisk"
+UNTICK_RULE = "Do not untick Load from Disk. Bypass the File Cache node instead."
+
+
+def unticks_load_from_disk(parm, value):
+    """True when writing `value` to `parm` turns Load from Disk off on a File Cache."""
+    return parm.name() == LOAD_FROM_DISK and _is_file_cache(parm.node()) \
+        and str(value).strip().lower() in ("0", "false", "off", "")
+
+
+def live_cache_problem(node):
+    """The house rule fault of a File Cache that cooks its input live while its
+    files are on disk, or None. A new File Cache has Load from Disk off until
+    its first write, and a bypassed one reads nothing: neither is a fault."""
+    toggle = node.parm(LOAD_FROM_DISK)
+    if toggle is None or not _is_file_cache(node) or toggle.eval() or node.isBypassed():
+        return None
+    output = _output_parm(node)
+    try:
+        written = (_files_on_disk(output.eval()) or {}).get("frames_written")
+    except hou.OperationFailed:
+        written = None
+    if not written:
+        return None
+    return (f"{node.path()} is a File Cache with Load from Disk off, so it cooks its input "
+            f"live and does not read its {written} files on disk. {UNTICK_RULE}")
+
+
+def _is_file_cache(node):
+    return node.type().nameComponents()[2] == "filecache"
+
+
 def _files_on_disk(pattern):
     """What the cache wrote: how many frames, how large, and how old.
 
@@ -87,6 +121,9 @@ def describe_cache(node):
     if start and end:
         row["frame_range"] = [start.eval(), end.eval()] + ([step.eval()] if step else [])
     row["on_disk"] = _files_on_disk(row.get("output"))
+    problem = live_cache_problem(node)
+    if problem:
+        row["problem"] = problem
     return row
 
 
@@ -144,6 +181,9 @@ def get_cache_status(path):
         parm = node.parm(parm_name)
         if parm:
             status[parm_name] = str(parm.eval())
+    problem = live_cache_problem(node)
+    if problem:
+        status["problems"] = [problem]
     return status
 
 

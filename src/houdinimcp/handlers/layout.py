@@ -36,6 +36,8 @@ import math
 
 import hou
 
+from . import cache
+
 COLUMN_STEP = 3.6   # horizontal distance between two nodes in the same row;
                     # wide enough that a node name does not cover its neighbour
 ROW_STEP = 1.1      # vertical distance between two rows
@@ -801,6 +803,9 @@ def problems(network, nodes=None):
         if node in mine and node.comment():
             faults.append(f"{node.name()} has a node comment: put the text in a sticky note "
                           f"(node_edit mode note) and clear the comment")
+        live = node in mine and cache.live_cache_problem(node)
+        if live:
+            faults.append(live)
     faults += _box_faults(network, children, None if nodes is None else mine)
     if network.childTypeCategory() == hou.sopNodeTypeCategory() and not any(
             node.type().name() == "output" for node in children):

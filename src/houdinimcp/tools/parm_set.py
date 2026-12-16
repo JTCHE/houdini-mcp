@@ -4,7 +4,7 @@ A write can be accepted and have no effect, so each result says what the
 parameter holds after the write.
 """
 from . import run_items, unknown_mode
-from ..handlers import animation, chops, parameters, rendering, snapshots, spares
+from ..handlers import animation, cache, chops, parameters, rendering, snapshots, spares
 
 MUTATES = True
 
@@ -21,19 +21,14 @@ def run(items=None, mode="value", **defaults):
 def _one(mode, item):
     if mode == "value":
         follow = item.get("follow_reference", False)
+        live = item.get("allow_live_cache", False)
         if "parameters" in item:
-            return parameters.set_parameters(item["path"], item["parameters"], follow)
-        return parameters.set_parameter(item["path"], item["parm"], item["value"], follow)
+            return parameters.set_parameters(item["path"], item["parameters"], follow, live)
+        return parameters.set_parameter(item["path"], item["parm"], item["value"], follow, live)
     if mode == "press":
         return parameters.press_button(item["path"], item["parm"])
-    if mode == "expression":
-        from ..handlers import nodes
-        return nodes.set_expression(item["path"], item["parm"], item["expression"],
-                                    item.get("language", "hscript"))
-    if mode == "keyframe":
-        return animation.set_keyframe(item["path"], item["parm"], item["frame"], item["value"])
-    if mode == "keyframes":
-        return animation.set_keyframes(item["path"], item["parm"], item["keyframes"])
+    if mode in ("expression", "keyframe", "keyframes"):
+        return _with_notes(item, _written(mode, item))
     if mode == "delete_keyframe":
         return animation.delete_keyframe(item["path"], item["parm"], item["frame"])
     if mode == "revert":
@@ -62,6 +57,29 @@ def _one(mode, item):
     if mode == "diff":
         return snapshots.diff(item["name"], _paths(item))
     raise unknown_mode(mode, MODES)
+
+
+def _written(mode, item):
+    """Write an expression or keys. A key of 0 on Load from Disk of a File Cache is
+    refused like a value write."""
+    if mode == "expression":
+        from ..handlers import nodes
+        return nodes.set_expression(item["path"], item["parm"], item["expression"],
+                                    item.get("language", "hscript"))
+    keys = [item] if mode == "keyframe" else item["keyframes"]
+    parm = parameters.get_parm(item["path"], item["parm"])
+    if not item.get("allow_live_cache") and any(
+            cache.unticks_load_from_disk(parm, key["value"]) for key in keys):
+        raise ValueError(parameters.refused_live_cache())
+    if mode == "keyframe":
+        return animation.set_keyframe(item["path"], item["parm"], item["frame"], item["value"])
+    return animation.set_keyframes(item["path"], item["parm"], item["keyframes"])
+
+
+def _with_notes(item, report):
+    """An expression or a key reports what disables or hides the parameter too."""
+    warnings = parameters.write_notes(item["path"], item["parm"])
+    return {**report, "warnings": warnings} if warnings else report
 
 
 def _paths(item):
