@@ -59,7 +59,7 @@ def tool(operations: List[Dict[str, Any]]) -> list[Image | str]:
         if name == "batch":
             raise ToolError(f"Step {index}: batch cannot hold batch.")
         try:
-            validate(name, params)
+            params = validate(name, params)
             unknown = sorted(set(_references(params)) - ids)
             if unknown:
                 raise ToolError(f"it uses {', '.join('$' + key for key in unknown)}, and no "

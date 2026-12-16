@@ -13,7 +13,7 @@ import importlib
 import inspect
 import pkgutil
 import re
-from typing import Optional
+from typing import Optional, Union, get_args, get_origin
 
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.tools import Tool
@@ -25,6 +25,9 @@ from pydantic_core import PydanticCustomError
 TOOLS = {}
 # name -> (the argument that names the mode, the modes), for the same check.
 MODES = {}
+# A name that agents guess -> the names that tools use for it, singular first.
+# A tool that takes the guessed name itself keeps it.
+ALIASES = {"node": ("path", "paths"), "code": ("source",)}
 
 
 def build() -> list:
@@ -111,17 +114,48 @@ class _Metadata(FuncMetadata):
             raise ValidationError.from_exception_data(error.title, details) from error
 
     def pre_parse_json(self, data):
+        fields = self.arg_model.model_fields
+        data = _renamed(fields, data)
         parsed = super().pre_parse_json(data)
-        return {key: data[key] if isinstance(data[key], str)
-                and (value is None or isinstance(value, bool)) else value
+        parsed = {key: data[key] if isinstance(data[key], str)
+                  and (value is None or isinstance(value, bool)) else value
+                  for key, value in parsed.items()}
+        # One name where the tool takes a list of names is a list of one.
+        return {key: [value] if isinstance(value, str) and key in fields
+                and _takes_text_list(fields[key].annotation) else value
                 for key, value in parsed.items()}
 
 
-def validate(name: str, params: dict) -> None:
-    """Refuse the arguments of one call the way the client call would."""
+def _renamed(fields, arguments):
+    """The arguments with a name from ALIASES put back as the name that the
+    tool takes: `node` is `path`, or `paths` when the value is a list."""
+    arguments = dict(arguments)
+    for alias, names in ALIASES.items():
+        if alias in fields or alias not in arguments:
+            continue
+        targets = [name for name in names if name in fields]
+        if isinstance(arguments[alias], list):
+            targets.reverse()
+        if targets and targets[0] not in arguments:
+            arguments[targets[0]] = arguments.pop(alias)
+    return arguments
+
+
+def _takes_text_list(annotation):
+    """True for a list of text that does not also take one text."""
+    kinds = get_args(annotation) if get_origin(annotation) is Union else (annotation,)
+    return str not in kinds and any(
+        get_origin(kind) is list and get_args(kind) == (str,) for kind in kinds)
+
+
+def validate(name: str, params: dict) -> dict:
+    """Refuse the arguments of one call the way the client call would. Returns
+    them as the client call reads them: with the names and the shapes that the
+    tool takes."""
     tool = TOOLS.get(name)
     if tool is None:
         raise ToolError(f"There is no tool '{name}'. Tools: {', '.join(TOOLS)}.")
+    params = tool.fn_metadata.pre_parse_json(params)
     tool.fn_metadata.validate_arguments(params)
     # A mode is text to the schema, so a wrong one passes it and fails only
     # when the step runs: then the whole batch rolls back.
@@ -134,6 +168,7 @@ def validate(name: str, params: dict) -> None:
             raise ToolError(f"{name} has no {key} '{mode}'. "
                             f"{f'Did you mean {near[0]!r}? ' if near else ''}"
                             f"Its {key}s: {', '.join(modes)}.")
+    return params
 
 
 def _guarded(function):
