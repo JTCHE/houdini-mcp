@@ -121,3 +121,62 @@ def _shape(node):
             "prims": geometry.intrinsicValue("primitivecount"),
             "bounds": [[round(value, 4) for value in box.minvec()],
                        [round(value, 4) for value in box.maxvec()]] if box.isValid() else None}
+
+
+def after_parm(edit, nodes):
+    """The recook that one parameter edit causes: cook `nodes`, set the
+    parameter, then time the cook of each node that the edit made dirty,
+    inputs first, so each time is the node's own. The edit is undone after.
+
+    `edit` is {"parm": "/obj/geo1/sphere1/rad", "value": 2}; a parameter
+    tuple takes a list.
+    """
+    if not isinstance(edit, dict) or "parm" not in edit or "value" not in edit:
+        raise ValueError('after_parm needs {"parm": "/path/to/node/parm", "value": ...}.')
+    target = hou.parm(edit["parm"]) or hou.parmTuple(edit["parm"])
+    if target is None:
+        raise ValueError(f"after_parm: no parameter at {edit['parm']}.")
+    if not hou.undos.areEnabled():
+        raise ValueError("after_parm needs undo, and undo is off in this session: the "
+                         "edit could not be taken back.")
+    # The nodes inside a locked asset and VOP nodes cook as part of their
+    # parent, so only the parent has a time of its own.
+    order = sorted((node for node in nodes if not node.isInsideLockedHDA()
+                    and not isinstance(node, hou.VopNode)),
+                   key=lambda node: len(node.inputAncestors()))
+    for node in order:
+        _cook_quietly(node)
+    before = {node.path(): node.cookCount() for node in order}
+    with hou.undos.group("MCP: after_parm"):
+        target.set(edit["value"])
+    rows = []
+    try:
+        for node in order:
+            started = time.perf_counter()
+            _cook_quietly(node)
+            seconds = time.perf_counter() - started
+            if node.cookCount() > before[node.path()]:
+                rows.append({"path": node.path(), "type": node.type().name(),
+                             "seconds": round(seconds, 4)})
+    finally:
+        try:
+            hou.undos.performUndo()
+        except hou.Error as error:
+            # Inside batch: the batch rolls back its group, and this edit in it.
+            raise ValueError("after_parm takes its edit back with undo, and Houdini cannot "
+                             "undo inside an open undo group, as in batch. Call the tool "
+                             "on its own.") from error
+    rows.sort(key=lambda row: -row["seconds"])
+    return {"parm": edit["parm"], "value": edit["value"], "undone": True,
+            "recooked": len(rows), "not_recooked": len(order) - len(rows),
+            "total_seconds": round(sum(row["seconds"] for row in rows), 4), "nodes": rows,
+            "note": "The cook after the edit, by node, slowest first. A node the edit "
+                    "did not make dirty is not listed."}
+
+
+def _cook_quietly(node):
+    # A node that fails still cost its time; its error shows in the other reads.
+    try:
+        node.cook()
+    except hou.OperationFailed:
+        pass

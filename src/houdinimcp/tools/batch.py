@@ -4,6 +4,8 @@ import uuid
 
 import hou
 
+from ..handlers import layout_watch
+
 MUTATES = False  # run opens the undo groups itself, so that it can roll them back
 
 
@@ -19,13 +21,16 @@ def run(operations):
 
     label = f"MCP: batch {uuid.uuid4().hex[:8]}"
     tools = [operation.get("tool") or operation.get("type") for operation in operations]
-    if any(inspect.isgeneratorfunction(module_of(tool).run) for tool in tools):
-        # A group must not stay open while the event loop runs, so each step
-        # gets its own group. They share the label, for the roll back.
-        report = yield from _steps(operations, tools, label)
-    else:
-        with hou.undos.group(label):
-            report = yield from _steps(operations, tools, None)
+    # One layout check for the whole batch: a node that a later step wires is
+    # not a fault after an earlier step.
+    with layout_watch.Watch() as watch:
+        if any(inspect.isgeneratorfunction(module_of(tool).run) for tool in tools):
+            # A group must not stay open while the event loop runs, so each step
+            # gets its own group. They share the label, for the roll back.
+            report = yield from _steps(operations, tools, label)
+        else:
+            with hou.undos.group(label):
+                report = yield from _steps(operations, tools, None)
     if "error" in report:
         # The results name nodes that the roll back removed.
         report.pop("results")
@@ -41,6 +46,8 @@ def run(operations):
             report["check"] = _check(report["results"])
         except Exception as error:  # every step applied: a failed check is not a failed batch
             report["check"] = {"error": f"{type(error).__name__}: {error}"}
+        with hou.undos.group(label):
+            report = watch.finish(report)
     return report
 
 

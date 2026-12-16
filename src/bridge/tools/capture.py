@@ -9,19 +9,19 @@ from mcp.types import ToolAnnotations
 
 from ..connection import call
 
-# The view, the flags and the playbar go back after the picture. Only the
-# picture file is written.
+# The viewer of the user does not change, and the flags and the playbar go
+# back after the picture. Only the picture file is written.
 ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                               openWorldHint=False)
 
 PARAMS = {
     "mode": 'One of "viewport", "quad", "camera", "flipbook", "sheet", "movie", "network".',
     "node": "The node to look at. It gets the display flag for the picture, and the flag "
-            "goes back after. The viewer shows its network, and goes back after. Without "
-            "`frame`, the view also frames it.",
+            "goes back after. The picture shows its network. Without `frame`, the view also "
+            "frames it.",
     "output": "The file to write. Without it, a temporary file.",
-    "camera": "camera mode: the camera node to look through. On a LOP network with "
-              "`renderer`, a USD camera prim.",
+    "camera": "The camera node to look through. On a LOP network, a USD camera prim. "
+              "sheet and movie: a camera object node.",
     "direction": 'The view axis: "top", "front", "left", "right", "back", "bottom" or '
                  '"persp".',
     "shading": 'One of "smooth", "smooth_wire", "flat", "wireframe".',
@@ -36,10 +36,10 @@ PARAMS = {
             "1.0 fills it.",
     "frame_range": "flipbook and movie: [start, end].",
     "frames": 'One frame, a list, or {"start": 1, "end": 10, "step": 2}: one picture for '
-              "each. sheet: the frames of the tiles. The playbar goes back after. A picture "
-              "that holds only the background is an error.",
-    "resolution": "[width, height] in pixels. The height follows the shape of the viewport, "
-                  "so the picture is not stretched.",
+              "each. sheet: the frames of the tiles. The playbar goes back after.",
+    "resolution": "[width] or [width, height] in pixels. In a viewer the height follows "
+                  "the shape of the view, so the picture is not stretched. movie: [width] "
+                  "takes the height from the shape of `camera`.",
     "azimuth": "Degrees around the up axis, around what the view frames. 0 looks from the "
                "front. Nothing is added to the scene.",
     "elevation": "Degrees above the ground, with azimuth. 30 with azimuth 45 is a "
@@ -69,6 +69,8 @@ PARAMS = {
               "starts from noise: 20 to 30 gives a clean frame. With frames or in flipbook "
               "mode it renders a sequence through the viewport, with no husk and no render "
               "license.",
+    "force_update": "Update the viewer before the picture, when Houdini is in Manual update "
+                    "mode (window_state.update_mode).",
 }
 
 # A picture larger than this goes back as a path, because the message that
@@ -91,7 +93,7 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
          slab: List[Union[str, float]] = None,
          vectors: float = None, settle: float = None,
          azimuths: List[float] = None, bounds: List[float] = None,
-         paths: List[str] = None) -> list[Image | str]:
+         paths: List[str] = None, force_update: bool = False) -> list[Image | str]:
     """Make a picture of the scene, or of the network editor, and look at it.
 
     Use it to confirm your own work: numbers in a node do not tell you that the
@@ -99,8 +101,17 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
 
     Do not use it for a final picture: render does that through a ROP.
 
-    The view goes back to where the user left it when the picture is written.
-    Nothing here changes the scene for good.
+    The viewer of the user does not change. A capture with no argument grabs
+    that viewer as it is: renderer, camera and 2D pan and zoom. Any argument
+    that changes the view (node, camera, direction, shading, renderer, frame,
+    the aim and orbit arguments, quad) draws in a private floating viewer that
+    starts from the view of the user and closes after. In a minimized Houdini
+    the private viewer draws every picture. Flags and the playbar go back
+    after. Nothing here changes the scene for good.
+
+    A picture that is almost one colour comes back with a warning that names
+    the likely causes and the next call. An argument that the mode does not
+    read is an error.
 
     mode:
         "viewport" — the viewport as it is now.
@@ -122,8 +133,9 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
                      `bounds` [xmin, ymin, zmin, xmax, ymax, zmax] is the
                      box to frame, for example the hands only.
         "movie"    — `node` over `frames` or `frame_range` (the playbar
-                     range) as an MP4 at `fps`, `resolution` [width] wide.
-                     Returns the path; open it in a player.
+                     range) as an MP4 at `fps` and `resolution`, through
+                     `camera` when given. Returns the path; open it in a
+                     player.
         "network"  — a drawing of the network `node` from the scene data:
                      node colors, flags, names, comments, path text, dots,
                      network boxes, sticky notes, and the wires in the wire
@@ -144,7 +156,8 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
     `camera`.
 
     Returns the picture, plus JSON with the state of the window: the frame, the
-    open file, the selection, the network in front, and which nodes carry the
+    open file, the selection, the network in front, the update mode, the view
+    of the user (camera, renderer, 2D window, OCIO display and view), and which nodes carry the
     display, the render and the template flag. A picture that does not change
     after an edit is almost always a display flag on another node.
 
@@ -165,7 +178,8 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
                               "color_by": color_by, "color_range": color_range,
                               "fps": fps, "contour": contour, "slab": slab,
                               "vectors": vectors, "settle": settle,
-                              "azimuths": azimuths, "bounds": bounds, "paths": paths},
+                              "azimuths": azimuths, "bounds": bounds, "paths": paths,
+                              "force_update": force_update},
                   timeout=300.0 + (settle or 0) * 1.5 * _count(frames))
 
     contents = []

@@ -35,10 +35,16 @@ The tools
   pdg              TOP networks and their work items
   batch            several calls in one round trip, all or nothing
   execute          run code in the session. Last resort.
+  feedback         report a tool that failed you, or a tool that is missing
 
 The loop: read the node page with docs, build with one batch, read its `check`
 (the cooked counts and the nodes with errors), then look with capture. A failed
 batch changes nothing, so fix the step it names and send the batch again.
+
+To work on a .hip file that is not open in a Houdini window, call session with
+action "start" and `hip`. It starts a headless Houdini and loads the file, and
+the session stays for every later call, so the tools here work on it. Do not
+write a hython script for it: each script loads the file again.
 
 Houdini fails without an error more often than it fails with one. These facts
 cause most wrong results.
@@ -67,8 +73,10 @@ Rules of the house
 
 - Do not lay out the user's network, and never call `layoutChildren` in
   execute. node_edit and connect place each node you make under its inputs;
-  a layout of a whole network moves work the user placed by hand. Read
-  node_inspect mode "layout" on the network after you add nodes.
+  a layout of a whole network moves work the user placed by hand. Every
+  write that makes, moves or wires nodes, execute included, puts the layout
+  faults it caused first in its result as `layout_problems`. Fix them before
+  the next step.
 - The VEX you write stays in the scene, and the user reads it and tunes it by
   hand. Write it for that reader.
   - Name things with plain words in camelCase: `outwardSpeed`, `distanceToShell`.
@@ -95,6 +103,7 @@ Rules of the house
   (node_edit mode "note"). A network box comment is a title of one to three
   words, such as "SIM MESH". Never put a box inside a box.
 - Do not save the user's .hip file unless you are asked to.
+- Never untick Load from Disk on a File Cache; bypass the node.
 """
 
 

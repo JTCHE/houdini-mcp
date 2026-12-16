@@ -33,6 +33,8 @@ _attached_port = None
 _last_session = None
 # Said once in the next result: the bridge changed the session on its own.
 _notice = None
+# The ports whose plugin build differs from this bridge, said once each.
+_warned_ports = set()
 
 
 class HoudiniError(ToolError):
@@ -42,6 +44,10 @@ class HoudiniError(ToolError):
     It is a ToolError because the MCP SDK hides the text of any other exception
     and sends only "Error executing tool <name>".
     """
+
+
+class HoudiniTimeout(HoudiniError):
+    """The wait for the answer ended, and the work goes on in Houdini."""
 
 
 @dataclass
@@ -133,7 +139,7 @@ class Connection:
                 return protocol.receive(self.sock)
             except socket.timeout:
                 self.disconnect()
-                raise HoudiniError(
+                raise HoudiniTimeout(
                     f"Houdini on port {self.port} did not answer '{command['type']}' in "
                     f"{timeout:.0f} seconds. The work goes on: a timeout stops the wait, "
                     f"not the work. Call session with action='interrupt' to stop it, or "
@@ -251,12 +257,26 @@ def choose_session(entries: list) -> Optional[dict]:
     one. When it is busy, the answer is to wait for it, never to talk to a
     headless session instead: that session holds another scene, and often
     another Houdini version. Several graphical sessions, or several headless
-    ones and no window, is a real choice, and only the caller can make it.
+    ones and no window, is a real choice, and only the caller can make it,
+    unless the scene file of exactly one of them is in the folder of the
+    project: the working directory of the MCP client.
     """
+    global _attached_port, _notice
     if not entries:
         return None
     with_ui = [entry for entry in entries if entry.get("ui")]
     pool = with_ui or entries
+    project = [entry for entry in pool if _in_folder(entry.get("hip"), os.getcwd())]
+    if len(pool) > 1 and len(project) == 1:
+        pool = project
+        if project[0].get("answers"):
+            # Keyed on the port, so the choice holds when the user saves the
+            # scene as a new version, or in another folder.
+            _attached_port = project[0]["port"]
+            _notice = (f"Several Houdini sessions run. The bridge attached to "
+                       f"{describe(project[0])}, because only its file is in the working "
+                       f"directory {os.getcwd()}. To use another, call session with "
+                       f"action='attach' and its port.")
     if len(pool) == 1:
         if pool[0].get("answers"):
             return pool[0]
@@ -270,6 +290,15 @@ def choose_session(entries: list) -> Optional[dict]:
         f"{len(pool)} Houdini sessions run, and the bridge must not guess which one "
         f"holds your work. {'; '.join(describe(entry) for entry in entries)}. Call "
         f"session with action='attach' and the port you want.")
+
+
+def _in_folder(path: str, folder: str) -> bool:
+    """True when the file at `path` is on disk, in `folder` or below it. A
+    scene that was never saved is in no folder."""
+    if not path or not os.path.isfile(path):
+        return False
+    path, folder = (os.path.normcase(os.path.abspath(name)) for name in (path, folder))
+    return path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
 def installs() -> list:
@@ -374,7 +403,12 @@ def start_headless(version: str = None, wait_seconds: float = 90.0) -> str:
         raise HoudiniError("No hython was found. Set HFS to a Houdini install, or start "
                            "Houdini yourself.")
     # A forced port is always listed, so with one the new session is the one
-    # that answers on it, not one that was not known before.
+    # that answers on it, not one that was not known before. A Houdini that
+    # already listens there would take the place of the new one.
+    if protocol.FORCED_PORT and port_is_listening(protocol.FORCED_PORT):
+        raise HoudiniError(
+            f"A Houdini already listens on port {protocol.FORCED_PORT}, which "
+            f"HOUDINIMCP_PORT sets, so a new one cannot. Use that one, or set another port.")
     known = set() if protocol.FORCED_PORT else {
         entry["port"] for entry in protocol.sessions()}
     _hython = subprocess.Popen([hython, HEADLESS_SCRIPT], env=houdini_env(),
@@ -392,9 +426,11 @@ def start_headless(version: str = None, wait_seconds: float = 90.0) -> str:
                        f"Houdini may want a license. Start Houdini yourself and try again.")
 
 
-def start_gui(hip: str = None, version: str = None, wait_seconds: float = 240.0) -> str:
+def start_gui(hip: str = None, version: str = None, minimized: bool = False,
+              wait_seconds: float = 240.0) -> str:
     """Start Houdini with its window, apart from the bridge, and wait for the
-    plugin to listen. The bridge does not stop it. hip is a file to open."""
+    plugin to listen. The bridge does not stop it. hip is a file to open.
+    minimized: the window minimizes itself when the plugin starts."""
     hython = find_hython(version)
     houdini = hython and os.path.join(os.path.dirname(hython),
                                       "houdini.exe" if os.name == "nt" else "houdini")
@@ -410,7 +446,8 @@ def start_gui(hip: str = None, version: str = None, wait_seconds: float = 240.0)
     # statistics question and the Start Here window, both over the viewport.
     # This is a Houdini that the bridge starts, so the choice is the caller's,
     # not a change to what the user set.
-    environment = {**houdini_env(), "HOUDINI_NO_START_PAGE_SPLASH": "1"}
+    environment = {**houdini_env(), "HOUDINI_NO_START_PAGE_SPLASH": "1",
+                   protocol.MINIMIZED: "1" if minimized else "0"}
     process = subprocess.Popen([houdini] + ([hip] if hip else []), env=environment,
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, **detach)
@@ -611,6 +648,10 @@ def status() -> dict:
     except HoudiniError as error:
         report.update({"connected": False, "port_is_listening": False,
                        "problem": str(error)})
+    report["bridge_build"] = protocol.build()
+    mismatch = build_mismatch()
+    if mismatch:
+        report["build_mismatch"] = mismatch
     report["headless_started_by_bridge"] = headless_is_ours()
     report["attached_port"] = _attached_port
     report["sessions"] = live_sessions()
@@ -628,14 +669,35 @@ def call(command: str, params: Dict[str, Any] = None, timeout: float = 60.0,
     Raises HoudiniError with the next action in the message. Every tool uses
     this, so no tool has to know about the socket.
     """
-    global _last_session
+    global _last_session, _notice
+    # An argument that the caller did not give takes the default of the plugin.
+    # Sent as null, it reaches a plugin of another version as an argument that
+    # its run() does not take, and every call of that tool fails.
+    given = {key: value for key, value in (params or {}).items() if value is not None}
     started = time.monotonic()
-    response = connection().send({"type": command, "params": params or {}}, timeout, label)
+    response = connection().send({"type": command, "params": given}, timeout, label)
     _last_session = {**response.get("session", {}), "seconds": round(time.monotonic() - started, 3)}
+    mismatch = build_mismatch()
     if response.get("status") == "error":
         raise HoudiniError(f"Houdini refused '{command}' ({session_line()}): "
-                           f"{response.get('message', 'no message')}")
+                           f"{response.get('message', 'no message')}"
+                           f"{' ' + mismatch if mismatch else ''}")
+    if mismatch and _last_session.get("port") not in _warned_ports:
+        _warned_ports.add(_last_session.get("port"))
+        _notice = f"{_notice} {mismatch}" if _notice else mismatch
     return response.get("result", {})
+
+
+def build_mismatch() -> Optional[str]:
+    """What to do when the plugin in the Houdini that answered last runs other
+    code than this bridge. None when they match."""
+    if not _last_session or _last_session.get("build") == protocol.build():
+        return None
+    plugin = _last_session.get("build") or "older than the build check"
+    return (f"The plugin in this Houdini is build {plugin}, and this bridge is build "
+            f"{protocol.build()}. They are different versions, so a mode or an argument "
+            f"of a tool can be missing in Houdini. Run houdinimcp-install, then restart "
+            f"Houdini.")
 
 
 def session_line() -> str:

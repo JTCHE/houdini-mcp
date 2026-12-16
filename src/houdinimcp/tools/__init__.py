@@ -8,11 +8,12 @@ A tool module holds:
     run(**params)  the work. Plain JSON in, plain JSON out.
 """
 import importlib
+import inspect
 import pkgutil
 
 import hou
 
-from ..handlers import changes
+from ..handlers import changes, layout_watch
 
 MODULES = sorted(module.name for module in pkgutil.iter_modules(__path__))
 
@@ -26,13 +27,22 @@ def module_of(command: str):
 
 
 def dispatch(command: str, params: dict, label: str = None):
-    """Run one tool. Wraps a mutating tool in one undo group, named `label`."""
+    """Run one tool. Wraps a mutating tool in one undo group, named `label`,
+    and puts the layout faults that it caused first in its result."""
     module = module_of(command)
     mutates = getattr(module, "MUTATES", False)
     if mutates(params) if callable(mutates) else mutates:
         try:
             with hou.undos.group(label or f"MCP: {command}"):
-                return module.run(**params)
+                with layout_watch.Watch() as watch:
+                    result = module.run(**params)
+                if inspect.isgenerator(result):
+                    # A call that waits runs its steps after this group and this
+                    # watch end, so neither covers it. The server must get the
+                    # generator itself, not a result that wraps it.
+                    # ponytail: no layout check for a waiting call; watch each step if a waiting call starts to add nodes.
+                    return result
+                return watch.finish(result)
         finally:
             # What this call changed is not a change of the user.
             changes.refresh()

@@ -1,6 +1,8 @@
 """What this Houdini is: version, product, scene file, frame, UI."""
 import hou
 
+from ..server import user_update_mode
+
 MUTATES = False
 
 
@@ -37,5 +39,7 @@ def run(action="status"):
         "hip_has_changes": hou.hipFile.hasUnsavedChanges(),
         "frame": hou.frame(),
         "fps": hou.fps(),
+        # In Manual mode the viewer shows what cooked before the last edit.
+        "update_mode": user_update_mode() if hou.isUIAvailable() else None,
         "port": server.port if server else None,
     }

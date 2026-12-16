@@ -11,14 +11,16 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
 PARAMS = {
     "mode": 'One of "create", "delete", "copy", "move", "rename", "flags", "color", '
             '"layout", "insert", "place_chain", "wrangle", "material", "assign_material", "take", '
-            '"current_network", "note", "box", "split".',
+            '"current_network", "note", "box", "split", "material_builder".',
     "items": "A list of items for a repeated action, each a dictionary with the keys of "
              "one call. An argument outside items is the default for each one.",
-    "path": "The node to change. layout: the network. delete: a node, a sticky note or a "
+    "path": "The node to change. material_builder: the shader to move into the builder. "
+            "layout: the network. delete: a node, a sticky note or a "
             "network box.",
-    "parent_path": "create, wrangle, note: the network that gets the new node.",
+    "parent_path": "create, wrangle, note, material_builder: the network that gets the new "
+                   "node.",
     "node_type": 'create: the node type, for example "box" or "attribwrangle".',
-    "name": "create, material: the name of the new node. take: the name of a new take.",
+    "name": "create, material, material_builder: the name of the new node. take: the name of a new take.",
     "context": 'create: the network kind, "sop" (default), "cop", "chop", "lop" or '
                '"material_network".',
     "position": "create, move, note: [x, y] on the canvas.",
@@ -30,7 +32,8 @@ PARAMS = {
     "bypass": "flags: the bypass flag.",
     "color": "color, note, box: [r, g, b] from 0 to 1.",
     "code": "wrangle: the VEX snippet.",
-    "material_type": 'material: the shader type, for example "principledshader".',
+    "material_type": 'material: the shader type, for example "principledshader". '
+                     'material_builder: "karma" (default) or "materialx".',
     "material_path": "assign_material: the material node.",
     "take_name": "take: the take to make current.",
     "input_path": "create: the node that feeds the new node. It saves a connect call and "
@@ -78,7 +81,10 @@ def tool(mode: str = "create",
     Do not compute positions: create with input_path, insert and place_chain
     place the nodes the way the user lays out a graph, move a node of the user
     only down to make room, and return every node that moved with its old and
-    new position. Each returns the layout faults it sees.
+    new position. A node that lies in the area of a network box goes into
+    that box, and a new node outside every box goes into the box of its
+    input; `boxes` says what happened. The layout faults that a call caused
+    come first in its result, as `layout_problems`.
 
     Do not use it to set parameters: parm_set does that, and it reports a write
     that had no effect.
@@ -142,6 +148,14 @@ def tool(mode: str = "create",
                              {"old": ..., "new": ...}, and each `old` must
                              appear exactly once.
         "material"         — path, material_type, name, parameters.
+        "material_builder" — parent_path, name, material_type ("karma" or
+                             "materialx"): a material builder with the
+                             default shaders. Give path (a shader) instead
+                             to move that shader and its upstream nodes
+                             into a new builder: it feeds the surface,
+                             volume or displacement output by its type, and
+                             the builder takes the shader's name, so the
+                             Material Library entries still match.
         "assign_material"  — path, material_path.
         "take"             — name to make a take, or take_name to select one.
         "current_network"  — path: what the network editor shows.

@@ -117,6 +117,25 @@ def _view(translate, rotate, focal, aperture, projection, orthowidth):
             "aperture": aperture, "projection": projection, "orthowidth": orthowidth}
 
 
+def camera_node(path):
+    """The camera object node at `path`, the one a view looks through."""
+    node = hou.node(path)
+    if not isinstance(node, hou.ObjNode) or node.parm("focal") is None:
+        raise ValueError(f"Camera not found: {path}. Give a camera object node.")
+    return node
+
+
+def picture_size(resolution, camera=None, default=(1280, 720)):
+    """[width, height] of a picture. `resolution` gives both, or the width
+    alone, and then the height keeps the shape of the camera, or of `default`.
+    Without it, the resolution of the camera, or `default`."""
+    shape = (camera.evalParm("resx"), camera.evalParm("resy")) if camera is not None else default
+    if not resolution:
+        return [int(shape[0]), int(shape[1])]
+    width = int(resolution[0])
+    return [width, int(resolution[1]) if len(resolution) > 1 else round(width * shape[1] / shape[0])]
+
+
 def _camera_view(camera):
     """The view through a camera node of the scene at the current frame."""
     parts = camera.worldTransform().explode()
@@ -228,15 +247,10 @@ def capture(node_path=None, output=None, frames=None, resolution=None,
             raise ValueError(f"Node not found: {node_path}")
 
     wanted = timing.frame_list(frames, default=[hou.frame()])
-    size = [int(value) for value in resolution or (1280, 720)]
-    if len(size) == 1:
-        size.append(size[0] * 9 // 16)
+    view = camera_node(camera) if camera else None
+    size = picture_size(resolution, view)
     aimed = None
-    if camera:
-        view = hou.node(camera)
-        if not isinstance(view, hou.ObjNode) or view.parm("focal") is None:
-            raise ValueError(f"Camera not found: {camera}")
-    else:
+    if view is None:
         if azimuth is not None or elevation is not None:
             direction = _orbit_direction(azimuth, elevation)
         view, aimed = _aim(_box(node), direction, target, look_from, radius, fill,

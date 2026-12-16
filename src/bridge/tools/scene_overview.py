@@ -7,11 +7,11 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldH
 
 PARAMS = {
     "mode": 'One of "scene", "network", "children", "search", "node_types", "errors", '
-            '"materials", "lights", "takes", "caches", "render_nodes", "viewports", "changes".',
+            '"materials", "lights", "takes", "caches", "render_nodes", "cameras", "viewports", "changes".',
     "path": 'A node path such as "/obj" or "/obj/geo1": the network to list or to search.',
-    "pattern": "search: the name to match, with * and ? as wildcards. network, node_types: "
-               'keep the names that match; "|" separates alternatives, for example '
-               '"*retarget*|*ik*".',
+    "pattern": "search, network, node_types: keep the names that match, with no case. * "
+               'and ? are wildcards, a text with no wildcard matches a part of the name, '
+               'and "|" separates alternatives, for example "*retarget*|*ik*".',
     "node_type": 'search, network: keep the nodes of this type, for example "null".',
     "compact": "network: return only the wires, one line each.",
     "category": 'node_types: the context, for example "Sop", "Object", "Lop" or "Driver".',
@@ -38,8 +38,9 @@ def tool(mode: str = "scene", path: str = None, pattern: str = None,
                          `pattern` and `node_type` keep some nodes;
                          compact=True gives only the wires.
         "children"     — the children of `path`. recursive=True walks down.
-        "search"       — nodes whose name matches `pattern`, under `path`.
-                         node_type filters by type name.
+        "search"       — nodes whose name matches `pattern`, at any depth
+                         under `path`, outside locked assets. node_type
+                         filters by type name.
         "node_types"   — the node types this Houdini has, for one `category`
                          such as "Sop", "Object", "Lop", "Driver". `pattern`
                          keeps the names or labels that match.
@@ -49,7 +50,18 @@ def tool(mode: str = "scene", path: str = None, pattern: str = None,
         "takes"        — the takes, and which take is current.
         "caches"       — file caches under `path` and their state on disk.
         "render_nodes" — the ROP nodes in /out.
-        "viewports"    — the panes, and what the scene viewer shows.
+        "cameras"      — the cameras that the viewport camera menu shows: OBJ
+                         cameras and the camera prims of each LOP network,
+                         with the focal length and aperture in mm, the aspect
+                         ratio, the resolution, and `used_by`: the ROPs,
+                         render settings and render products that use one.
+                         Its `camera` value is what render takes.
+        "viewports"    — the panes, and what the scene viewer shows: network,
+                         camera (a node or a USD camera prim), renderer,
+                         shading, the 2D pan and zoom as window_offset
+                         and window_size, and the OCIO display and view as
+                         view_transform. No call sets the 2D window: in
+                         Houdini 22 a set drops the camera link.
         "changes"      — what the user changed in the network `path` since
                          your last call: nodes added, deleted, renamed or
                          moved, wires, flags and parameter values. Your own

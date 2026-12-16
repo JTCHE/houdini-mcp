@@ -15,7 +15,7 @@ import re
 
 import hou
 
-from . import karma, match
+from . import cache, karma, match
 
 
 def _menu(template):
@@ -143,10 +143,48 @@ def state(parm, values=None):
         reason = karma.ignored(parm, (values or {}).get("engine"))
         if reason:
             found["ignored"] = reason
+    controls = [control for key in ("disabled", "hidden") if key in found
+                for control in _controls(parm.node(), found[key])]
+    if controls:
+        found["controlled_by"] = controls
     return found
 
 
 TEMPLATE_HIDDEN = "the parameter template, always"
+
+# The comparison that makes a term of a rule false.
+_OPPOSITE = {"==": "!=", "!=": "==", "<": ">=", ">": "<=", "<=": ">", ">=": "<",
+             "=~": "!~", "!~": "=~"}
+
+
+def _controls(node, group):
+    """The parameters that a Disable When or Hide When group reads: for each,
+    its label, its value now, the value that makes its term false, and for a
+    menu the labels the panel shows (an icon button is a menu of one item)."""
+    controls = []
+    for name, op, value in _TERM.findall(group):
+        other = node.parm(name)
+        if other is None:
+            continue
+        template = other.parmTemplate()
+        control = {"parm": name, "label": template.label(), "now": other.eval(),
+                   "needs": f"{name} {_OPPOSITE[op]} {value.strip(chr(34) + chr(39))}"}
+        tokens, labels = _menu(template)
+        if tokens:
+            control["menu_labels"] = labels
+        controls.append(control)
+    return controls
+
+
+def _control_sentence(controls):
+    """How to make the cook read the parameter, from the controls that `state` found."""
+    parts = []
+    for control in controls:
+        shown = f"label {control['label']!r}"
+        if control.get("menu_labels"):
+            shown += f", the panel button or menu {' / '.join(map(repr, control['menu_labels']))}"
+        parts.append(f"{control['needs']} ({shown}; it is {control['now']!r} now)")
+    return "To make the node read it, set " + ", or ".join(parts) + "."
 
 
 def inert(parm):
@@ -175,6 +213,8 @@ def _state_warnings(found):
                          f"cannot decide that rule. Read the parameters that it names.")
     if "ignored" in found:
         lines.append(f"{found['ignored']}. The value does not change the render.")
+    if "controlled_by" in found:
+        lines.append(_control_sentence(found["controlled_by"]))
     return lines
 
 
@@ -242,11 +282,16 @@ def describe(parm, with_menu=True):
 
 def get_parameter(node_path, parm_name):
     """One parameter, with the reasons a write to it could do nothing."""
+    return describe(get_parm(node_path, parm_name))
+
+
+def get_parm(node_path, parm_name):
+    """The parameter, or an error that names the close names."""
     node = _node(node_path)
     parm = node.parm(parm_name)
     if not parm:
         raise ValueError(_no_such(node, parm_name))
-    return describe(parm)
+    return parm
 
 
 def _node(node_path):
@@ -282,7 +327,8 @@ def _took(parm, value, tokens):
     return False
 
 
-def _write(node, parm_name, value, follow_reference=False, check_state=True):
+def _write(node, parm_name, value, follow_reference=False, check_state=True,
+           allow_live_cache=False):
     """Write one parameter and report what really happened."""
     parm = node.parm(parm_name)
     if not parm:
@@ -294,6 +340,8 @@ def _write(node, parm_name, value, follow_reference=False, check_state=True):
     template = parm.parmTemplate()
     tokens, _labels = _menu(template)
     report = {"parm": parm_name, "old": parm.eval()}
+    if cache.unticks_load_from_disk(parm, value) and not allow_live_cache:
+        return {**report, "applied": False, "reason": refused_live_cache()}
     before = _text(parm)
     bits = _bits(template)
     if bits and isinstance(value, (str, list, tuple)):
@@ -372,9 +420,30 @@ def _write(node, parm_name, value, follow_reference=False, check_state=True):
     if check_state:
         warnings += state_notes(parm, report)
     warnings += [text for _, text in _notes(parm, target, {}, before)]
+    if cache.unticks_load_from_disk(parm, value):
+        warnings.append(cache.UNTICK_RULE)
     if warnings:
         report["warnings"] = warnings
     return report
+
+
+def refused_live_cache():
+    """The refusal of a write that unticks Load from Disk on a File Cache."""
+    return (f"{cache.UNTICK_RULE} Nothing was written. Give allow_live_cache=true only when "
+            f"the user asked for a live File Cache.")
+
+
+def write_notes(node_path, parm_name):
+    """The warnings after a write that sets no plain value (an expression or a
+    key): what disables or hides the parameter, and a File Cache that now
+    cooks live."""
+    parm = _node(node_path).parm(parm_name)
+    if parm is None:
+        return []
+    warnings = state_notes(parm, {})
+    problem = cache.live_cache_problem(parm.node()) \
+        if parm.name() == cache.LOAD_FROM_DISK else None
+    return warnings + ([problem] if problem else [])
 
 
 def state_notes(parm, report):
@@ -383,6 +452,8 @@ def state_notes(parm, report):
     turns on enables the parameters after it."""
     found = state(parm)
     report.update({f"{key}_by": found[key] for key in ("disabled", "hidden") if key in found})
+    if "controlled_by" in found:
+        report["controlled_by"] = found["controlled_by"]
     return _state_warnings(found)
 
 
@@ -445,8 +516,8 @@ def _notes(parm, target=None, found=None, before=None):
                                    f"{parm.path()}, because this parameter reads it "
                                    f"through a channel reference."))
     found = state(parm) if found is None else found
-    kinds = [key for key in ("disabled", "hidden", "disabled_when", "hidden_when", "ignored")
-             if key in found]
+    kinds = [key for key in ("disabled", "hidden", "disabled_when", "hidden_when", "ignored",
+                             "controlled_by") if key in found]
     notes += list(zip(kinds, _state_warnings(found)))
     expanded = _expansion_warning(parm, parm.parmTemplate(), before)
     if expanded:
@@ -489,6 +560,12 @@ def script_write_notes(parm, value, target, before=(None, None)):
     return [(kind, f"{parm.path()}: {line}") for kind, line in notes]
 
 
+def script_expression_notes(parm):
+    """[(kind, line)] for an expression that a script wrote on a parameter that
+    another parameter disables or hides."""
+    return [(kind, f"{parm.path()}: {line}") for kind, line in _notes(parm)]
+
+
 def _expansion_warning(parm, template, before=None):
     """Houdini expands $VAR and `backticks` in the text of a string parameter.
 
@@ -529,19 +606,21 @@ def _write_tuple(parm_tuple, values, follow_reference, check_state=True):
             "applied": all(report.get("applied") for report in reports)}
 
 
-def set_parameter(node_path, parm_name, value, follow_reference=False):
+def set_parameter(node_path, parm_name, value, follow_reference=False,
+                  allow_live_cache=False):
     """Set a single parameter value."""
     node = _node(node_path)
-    report = _write(node, parm_name, value, follow_reference)
+    report = _write(node, parm_name, value, follow_reference,
+                    allow_live_cache=allow_live_cache)
     if str(report.get("reason", "")).startswith("Parameter not found"):
         raise ValueError(report["reason"])
     return {"path": node_path, **report}
 
 
-def set_parameters(node_path, parameters, follow_reference=False):
+def set_parameters(node_path, parameters, follow_reference=False, allow_live_cache=False):
     """Set several parameters. Names that do not exist come back in the result."""
     node = _node(node_path)
-    changes = [_write(node, name, value, follow_reference, check_state=False)
+    changes = [_write(node, name, value, follow_reference, False, allow_live_cache)
                for name, value in parameters.items()]
     # The state is read after all the writes, so a toggle that the same call
     # turns on counts.
@@ -576,14 +655,39 @@ def press_button(node_path, parm_name, cook_after=True):
         raise ValueError(f"{node_path}/{parm_name} is a {kind.name()} parameter, not a button. "
                          f"Write a value to it with mode 'value'.")
     condition = state(parm).get("disabled")
+    before = _raw_values(node)
     parm.pressButton()
+    after = _raw_values(node)
+    changed = {name: {"before": before[name], "after": text} for name, text in after.items()
+               if name in before and before[name] != text}
     report = {"path": node_path, "parm": parm_name, "pressed": True,
+              "changed": dict(list(changed.items())[:PRESS_CHANGE_LIMIT]),
               "errors": list(node.errors()), "warnings": list(node.warnings())}
+    if len(changed) > PRESS_CHANGE_LIMIT:
+        report["changed_count"] = len(changed)
     if condition:
         report["is_disabled"] = True
         report["reason"] = (f"the button is disabled by {condition}. The press may have done "
                             f"nothing.")
+    elif kind == hou.parmTemplateType.Toggle and parm_name not in changed:
+        report["applied"] = False
+        report["reason"] = (f"the press did not change {parm_name}: it is still {parm.eval()}. "
+                            f"Write 1 or 0 to a toggle with mode 'value'.")
     return report
+
+
+PRESS_CHANGE_LIMIT = 20
+
+
+def _raw_values(node):
+    """{name: raw text} of every parameter of a node. Raw, so the read cooks nothing."""
+    values = {}
+    for parm in node.parms():
+        try:
+            values[parm.name()] = parm.rawValue()
+        except hou.OperationFailed:
+            continue
+    return values
 
 
 def get_parameter_schema(node_path, parm=None, pattern=None):

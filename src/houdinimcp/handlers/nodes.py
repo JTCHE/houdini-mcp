@@ -388,16 +388,12 @@ def layout_children(node_path="/obj", paths=None):
         node = items[0].parent()
         result = layout.layout(nodes=items)
         report = {"path": node.path(), "laid_out": len(items)}
-        faults = layout.problems(node, items)
     else:
         result = layout.layout(node)
         report = {"path": node.path(), "laid_out": "every node in this network",
                   "warning": "Every node moved, and that includes the nodes that the user "
                              "placed by hand. Give `paths` to move only your own nodes."}
-        faults = layout.problems(node)
     report.update(_moves(result["moved"]))
-    if faults:
-        report["layout_problems"] = faults
     return report
 
 
@@ -428,16 +424,12 @@ def place_node(node):
     node move, and only down, to make room; a node they then cover moves down
     too. The node is marked as made by an agent, so a later wire can place it
     again without a move of a node that the user placed. Returns the moves of
-    the other nodes and the layout faults that involve the node.
+    the other nodes. The tool dispatch adds the layout faults (layout_watch).
     """
     node.setUserData(MADE, "1")
     moved = layout.place([node])
     moved.pop(node.path(), None)
-    report = _moves(moved)
-    faults = layout.problems(node.parent(), [node])
-    if faults:
-        report["layout_problems"] = faults
-    return report
+    return _moves(moved)
 
 
 def insert_node(source_path, node_type=None, path=None, reader_path=None, name=None,
@@ -471,10 +463,6 @@ def insert_node(source_path, node_type=None, path=None, reader_path=None, name=N
         from . import parameters as parameters_handler
         written = parameters_handler.set_parameters(node.path(), parameters)
         report["parameters"] = written
-    faults = layout.problems(node.parent(), [node, source] + [hou.node(r["reader"])
-                                                              for r in result["rewired"]])
-    if faults:
-        report["layout_problems"] = faults
     return report
 
 
@@ -491,9 +479,6 @@ def place_chain(paths, reader_path, input_index=0):
     report = {"chain": [node.path() for node in chain], "reader": reader.path(),
               "input": input_index}
     report.update(_moves(result["moved"]))
-    faults = layout.problems(reader.parent(), chain + [reader])
-    if faults:
-        report["layout_problems"] = faults
     return report
 
 
@@ -714,9 +699,6 @@ def copy_nodes(paths, destination_path=None, suffix=None, names=None):
         report["not_wired"] = [{**entry, "copy": entry["copy"].path()} for entry in unwired]
         report["note"] = ("These inputs came from nodes in another network, so the copies "
                           "have no input there. Wire them with connect.")
-    faults = layout.problems(network, list(copies.values()))
-    if faults:
-        report["layout_problems"] = faults
     return report
 
 
@@ -763,21 +745,21 @@ def list_children(path, recursive=False):
 
 
 def find_nodes(pattern, node_type=None, root_path="/"):
-    """Find nodes matching a name pattern, optionally filtered by type."""
+    """The nodes under a root whose name matches `pattern`, with the pattern
+    rules of every other list (see match.matches). Nodes inside a locked asset
+    are its machinery, so they are left out."""
     root = hou.node(root_path)
     if not root:
         raise ValueError(f"Root not found: {root_path}")
-    matches = root.glob(pattern)
-    nodes = []
-    for n in matches:
-        if node_type and n.type().name() != node_type:
-            continue
-        nodes.append({
-            "name": n.name(),
-            "path": n.path(),
-            "type": n.type().name(),
-        })
-    return {"pattern": pattern, "count": len(nodes), "nodes": nodes}
+    nodes = [{"name": node.name(), "path": node.path(), "type": node.type().name()}
+             for node in root.allSubChildren(recurse_in_locked_nodes=False)
+             if match.matches(pattern, node.name())
+             and (not node_type or match.matches(node_type, node.type().name()))]
+    report = {"pattern": pattern, "count": len(nodes), "nodes": nodes[:TYPE_LIMIT]}
+    if len(nodes) > TYPE_LIMIT:
+        report["cut"] = (f"Only the first {TYPE_LIMIT} of {len(nodes)} nodes. Give a deeper "
+                         f"path or a narrower pattern.")
+    return report
 
 
 TYPE_LIMIT = 300
@@ -837,19 +819,21 @@ def connect_nodes_batch(connections):
     report = {"connected": len(results), "connections": results}
     # A node that an agent made was placed before it had this wire, at either
     # end of it. Place it again; a node that the user placed only moves down to
-    # make room, as when a new node goes in on a wire.
-    made = {node.path(): node for node in (hou.node(result[end]) for result in results
-                                           for end in ("src", "dst"))
+    # make room, as when a new node goes in on a wire. A source that already
+    # feeds other nodes keeps its place: its column stands under it.
+    readers = {result["dst"] for result in results}
+    ends = [hou.node(result["dst"]) for result in results] + [
+        node for node in (hou.node(result["src"]) for result in results)
+        if node is not None and {reader.path() for reader in node.outputs()} <= readers]
+    made = {node.path(): node for node in ends
             if isinstance(node, hou.Node) and node.userData(MADE)}
     if made:
         moved = layout.place(list(made.values()))
-        network = next(iter(made.values())).parent()
         report["placed_again"] = list(made)
         others = {path: move for path, move in moved.items() if path not in made}
         report.update({"moved_" + key: value for key, value in _moves(others).items()})
-        faults = layout.problems(network, list(made.values()))
-        if faults:
-            report["layout_problems"] = faults
+    # A new wire that runs down a column past its nodes hangs on dots left of it.
+    layout.hang_long_wires([hou.node(result["dst"]) for result in results])
     return report
 
 

@@ -1,5 +1,5 @@
 """stage_inspect — the USD stage that a LOP node makes."""
-from typing import Dict, List, Union
+from typing import Any, Dict, List, Union
 
 from mcp.types import ToolAnnotations
 
@@ -24,6 +24,8 @@ PARAMS = {
     "include_attrs": "prim: also return the attributes of the prim.",
     "frames": "Read at another frame, or at several: one frame, a list, or "
               '{"start": 1, "end": 10, "step": 2}. The playbar goes back after.',
+    "after_parm": 'profile: {"parm": "/stage/node/parm", "value": ...}. Cook, set it, '
+                  "time the recook of each node, then undo the edit.",
 }
 
 
@@ -31,7 +33,8 @@ def tool(path: str, mode: str = "stage", prim_path: str = None, pattern: str = N
          type_name: str = None, attr_name: str = None, root_prim: str = "/",
          max_depth: int = 3, layer_index: int = 0, count: int = 10,
          include_attrs: bool = False,
-         frames: Union[float, List[float], Dict[str, float]] = None) -> str:
+         frames: Union[float, List[float], Dict[str, float]] = None,
+         after_parm: Dict[str, Any] = None) -> str:
     """Read the USD stage at a LOP node. This cooks the node.
 
     Use it in a Solaris (LOP) network to see the prims, the layers and the
@@ -65,6 +68,10 @@ def tool(path: str, mode: str = "stage", prim_path: str = None, pattern: str = N
                         first. It names the node that makes an export or a
                         render start slow, and flags a SOP Import that
                         writes each packed piece as its own Xform.
+                        `after_parm` times instead the recook that one
+                        parameter edit causes, node by node, then undoes
+                        the edit: is the network the reason a viewport
+                        freezes after that edit?
 
     A layer file that another process wrote again (a cache from hython) is
     reloaded before the read, and `reloaded_layers` names it.
@@ -76,4 +83,5 @@ def tool(path: str, mode: str = "stage", prim_path: str = None, pattern: str = N
         "type_name": type_name, "attr_name": attr_name, "root_prim": root_prim,
         "max_depth": max_depth, "layer_index": layer_index, "count": count,
         "include_attrs": include_attrs, "frames": frames,
+        "after_parm": after_parm,
     }, timeout=180.0)
