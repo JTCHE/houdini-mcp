@@ -1,0 +1,135 @@
+"""The layout faults that one write caused.
+
+While a write runs, the calls that make, move or wire network items note the
+network they change, and keep its items and its faults as they were before
+the first change. After the write, the items that are new, moved or wired
+differently are the items of the write: each goes into the network box whose
+area it lies in, and the faults that involve them and that were not there
+before go to the front of the result.
+"""
+import hou
+
+from . import boxes, layout
+
+
+def _parent(item, *rest, **named):
+    return [item.parent()]
+
+
+def _itself(network, *rest, **named):
+    return [network]
+
+
+def _ends(items, destination, *rest, **named):
+    return [destination] + [item.parent() for item in items]
+
+
+# (owner, method, the networks that a call changes, from its arguments)
+WATCHED = [(hou.NetworkMovableItem, name, _parent) for name in ("setPosition", "move")] + \
+    [(hou.Node, name, _parent) for name in ("setInput", "setFirstInput", "setNextInput",
+                                            "insertInput", "setNamedInput", "destroy",
+                                            "moveToGoodPosition")] + \
+    [(hou.NetworkDot, name, _parent) for name in ("setInput", "insertInput", "destroy")] + \
+    [(hou.NetworkBox, name, _parent) for name in ("addItem", "setBounds", "setSize",
+                                                  "fitAroundContents")] + \
+    [(hou.Node, name, _itself) for name in ("createNode", "copyItems", "createNetworkDot",
+                                            "createNetworkBox", "createStickyNote",
+                                            "layoutChildren", "pasteItemsFromClipboard")] + \
+    [(hou.OpNode, "loadItemsFromFile", _itself)] + \
+    [(hou, name, _ends) for name in ("copyNodesTo", "moveNodesTo")]
+
+_running = []   # the outer watch; a write inside it reports through it
+
+
+class Watch:
+    """with Watch() as watch: <the write>, then watch.finish(result)."""
+
+    def __enter__(self):
+        self.outer = not _running
+        self.saved = []
+        if not self.outer:
+            return self
+        _running.append(self)
+        self.networks = {}
+        for owner, name, networks in WATCHED:
+            original = getattr(owner, name)
+            self.saved.append((owner, name, original))
+            setattr(owner, name, self._watched(original, networks))
+        return self
+
+    def __exit__(self, *error):
+        self._restore()
+        return False
+
+    def _restore(self):
+        for owner, name, original in self.saved:
+            setattr(owner, name, original)
+        self.saved = []
+        if self in _running:
+            _running.remove(self)
+
+    def _watched(self, original, networks):
+        def watched(*arguments, **named):
+            try:
+                for network in networks(*arguments, **named):
+                    self._note(network)
+            except Exception:
+                pass  # the call itself reports a bad argument
+            return original(*arguments, **named)
+        return watched
+
+    def _note(self, network):
+        if network is None or network.path() in self.networks or not network.isEditable():
+            return
+        self.networks[network.path()] = (network, _state(network), set(layout.problems(network)))
+
+    def finish(self, result):
+        """The result, with the layout faults that the write caused first."""
+        self._restore()
+        if not self.outer:
+            return result
+        faults, placed = {}, []
+        for path, (network, before, old_faults) in self.networks.items():
+            try:
+                after = _state(network)
+            except hou.ObjectWasDeleted:
+                continue
+            new = {item for key, (item, _) in after.items() if key not in before}
+            changed = {item for key, (item, signature) in after.items()
+                       if key in before and before[key][1] != signature}
+            # A box that is new or changed brings its nodes into the check.
+            for frame in [item for item in new | changed if isinstance(item, hou.NetworkBox)]:
+                changed |= {item for item in frame.items() if isinstance(item, hou.Node)}
+            for item in new | changed:
+                if isinstance(item, hou.Node):
+                    line = boxes.adopt(item, item in new)
+                    if line:
+                        placed.append(line)
+            touched = [item for item in new | changed if not isinstance(item, hou.NetworkBox)]
+            found = [fault for fault in layout.problems(network, touched)
+                     if fault not in old_faults] if touched else []
+            if found:
+                faults[path] = found
+        if not isinstance(result, dict):
+            result = {"result": result}
+        if placed:
+            result = {**result, "boxes": placed}
+        if faults:
+            result = {"layout_problems": faults, **result}
+        return result
+
+
+def _state(network):
+    """{path: (item, what a change of it changes)} of the nodes, dots and
+    boxes of a network: the place and the wires in, or the area and the
+    members of a box."""
+    state = {}
+    for item in list(network.children()) + list(network.networkDots()):
+        wires = tuple((connection.inputItem() and connection.inputItem().path(),
+                       connection.outputIndex(), connection.inputIndex())
+                      for connection in item.inputConnections())
+        state[item.path()] = (item, (tuple(item.position()), wires))
+    for frame in network.networkBoxes():
+        state[frame.path()] = (frame, (tuple(frame.position()), tuple(frame.size()),
+                                       tuple(item.path() for item in frame.items())))
+    return state

@@ -78,7 +78,10 @@ def tool(mode: str = "create",
     Do not compute positions: create with input_path, insert and place_chain
     place the nodes the way the user lays out a graph, move a node of the user
     only down to make room, and return every node that moved with its old and
-    new position. Each returns the layout faults it sees.
+    new position. A node that lies in the area of a network box goes into
+    that box, and a new node outside every box goes into the box of its
+    input; `boxes` says what happened. The layout faults that a call caused
+    come first in its result, as `layout_problems`.
 
     Do not use it to set parameters: parm_set does that, and it reports a write
     that had no effect.
