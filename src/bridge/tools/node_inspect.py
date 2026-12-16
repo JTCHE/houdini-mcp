@@ -86,7 +86,13 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
                             node comments, box titles that are sentences or
                             cut off, a box in a box, a node in a box it is not
                             part of, a Null OUT_ display node with no Output.
-                            Read it after you add nodes.
+                            Fit: a node off the column of its neighbours or
+                            beside the column of its chain, a node in a box
+                            that no node it is wired to is in, a wire that
+                            runs more than two rows down its column with no
+                            dots, and dots on the name side of a column.
+                            Every write reports the faults it caused; this
+                            reads the whole network.
         "readers"         — the parameters that read `parm` through a channel
                             reference or an expression: what else a write to
                             it changes.
