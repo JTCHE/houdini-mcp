@@ -253,12 +253,26 @@ def choose_session(entries: list) -> Optional[dict]:
     one. When it is busy, the answer is to wait for it, never to talk to a
     headless session instead: that session holds another scene, and often
     another Houdini version. Several graphical sessions, or several headless
-    ones and no window, is a real choice, and only the caller can make it.
+    ones and no window, is a real choice, and only the caller can make it,
+    unless the scene file of exactly one of them is in the folder of the
+    project: the working directory of the MCP client.
     """
+    global _attached_port, _notice
     if not entries:
         return None
     with_ui = [entry for entry in entries if entry.get("ui")]
     pool = with_ui or entries
+    project = [entry for entry in pool if _in_folder(entry.get("hip"), os.getcwd())]
+    if len(pool) > 1 and len(project) == 1:
+        pool = project
+        if project[0].get("answers"):
+            # Keyed on the port, so the choice holds when the user saves the
+            # scene as a new version, or in another folder.
+            _attached_port = project[0]["port"]
+            _notice = (f"Several Houdini sessions run. The bridge attached to "
+                       f"{describe(project[0])}, because only its file is in the working "
+                       f"directory {os.getcwd()}. To use another, call session with "
+                       f"action='attach' and its port.")
     if len(pool) == 1:
         if pool[0].get("answers"):
             return pool[0]
@@ -272,6 +286,15 @@ def choose_session(entries: list) -> Optional[dict]:
         f"{len(pool)} Houdini sessions run, and the bridge must not guess which one "
         f"holds your work. {'; '.join(describe(entry) for entry in entries)}. Call "
         f"session with action='attach' and the port you want.")
+
+
+def _in_folder(path: str, folder: str) -> bool:
+    """True when the file at `path` is on disk, in `folder` or below it. A
+    scene that was never saved is in no folder."""
+    if not path or not os.path.isfile(path):
+        return False
+    path, folder = (os.path.normcase(os.path.abspath(name)) for name in (path, folder))
+    return path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
 def installs() -> list:
