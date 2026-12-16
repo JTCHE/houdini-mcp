@@ -1,4 +1,4 @@
-"""Viewport and pane manipulation handlers."""
+"""The scene viewer: what it shows, and pictures of it."""
 import os
 from contextlib import contextmanager
 
@@ -26,20 +26,41 @@ def _shown_set(viewer):
     return viewer.curViewport().settings().displaySet(settype)
 
 
-def get_viewport_info():
-    """Get current viewport settings."""
+def user_viewer():
+    """The scene viewer of the user."""
     viewer = hou.ui.paneTabOfType(hou.paneTabType.SceneViewer)
     if not viewer:
         raise RuntimeError("No scene viewer found")
+    return viewer
+
+
+def get_viewport_info():
+    """What the viewer of the user shows. window_offset and window_size are
+    the 2D pan and zoom of the view. view_transform is the OCIO display and
+    view of the viewer, to compare a render with: None when it uses gamma."""
+    viewer = user_viewer()
     viewport = viewer.curViewport()
     in_lops = viewer.pwd().childTypeCategory() == hou.lopNodeTypeCategory()
+    view = viewport.defaultCamera()
     return {
         "name": viewport.name(),
         "type": str(viewport.type()),
-        "camera": viewport.camera().path() if viewport.camera() else None,
+        "network": viewer.pwd().path(),
+        "camera": linked_camera(viewport),
         "shading": _shown_set(viewer).shadedMode().name(),
         "renderer": viewer.currentHydraRenderer() if in_lops else None,
+        "window_offset": list(view.windowOffset()),
+        "window_size": list(view.windowSize()),
+        "view_transform": {"display": viewer.getOCIODisplay(), "view": viewer.getOCIOView()}
+        if viewer.usingOCIO() else None,
     }
+
+
+def linked_camera(port):
+    """The camera that the viewport looks through: a camera node, or on a LOP
+    network a USD camera prim, which port.camera() does not give. None for the
+    free view."""
+    return port.camera().path() if port.camera() else (port.cameraPath() or None)
 
 
 def look_through(viewer, port, camera_path):
@@ -51,6 +72,13 @@ def look_through(viewer, port, camera_path):
         return
     if viewer.pwd().childTypeCategory() != hou.lopNodeTypeCategory():
         raise ValueError(f"Camera not found: {camera_path}")
+    # setCamera takes any path, also one with no camera prim, and the picture
+    # then shows the free view.
+    shown = viewer.pwd().displayNode()
+    prim = shown.stage().GetPrimAtPath(camera_path) if shown else None
+    if not prim or prim.GetTypeName() != "Camera":
+        raise ValueError(f"The stage of {shown.path() if shown else viewer.pwd().path()} has "
+                         f"no camera prim at {camera_path}.")
 
     # A viewer that has just moved to the network loads the stage in the event
     # loop, and until then it knows no camera prim.
@@ -70,78 +98,6 @@ def camera_shape(camera_path):
     if cam is None or cam.parm("resx") is None or cam.parm("resy") is None:
         return None
     return cam.evalParm("resx"), cam.evalParm("resy")
-
-
-def set_viewport_display(shading_mode=None, guide=None):
-    """Set viewport display options (shading mode, guides)."""
-    viewer = hou.ui.paneTabOfType(hou.paneTabType.SceneViewer)
-    if not viewer:
-        raise RuntimeError("No scene viewer found")
-    viewport = viewer.curViewport()
-    settings = viewport.settings()
-    changes = []
-    if shading_mode is not None:
-        mode_map = {
-            "wireframe": hou.glShadingType.Wire,
-            "flat": hou.glShadingType.Flat,
-            "smooth": hou.glShadingType.Smooth,
-            "smooth_wire": hou.glShadingType.SmoothWire,
-        }
-        mode = mode_map.get(shading_mode)
-        if mode is None:
-            raise ValueError(f"Unknown shading: {shading_mode}. Use: {list(mode_map)}")
-        _shown_set(viewer).setShadedMode(mode)
-        changes.append(f"shading={shading_mode}")
-    if guide is not None:
-        settings.enableGuide(hou.viewportGuide.NodeGuides, guide)
-        changes.append(f"guides={'on' if guide else 'off'}")
-    return {"changes": changes}
-
-
-def set_viewport_renderer(renderer):
-    """Set the Hydra renderer of the scene viewer, for example "Karma CPU"
-    or "Houdini VK". It applies to a viewer that shows a LOP network."""
-    viewer = hou.ui.paneTabOfType(hou.paneTabType.SceneViewer)
-    if not viewer:
-        raise RuntimeError("No scene viewer found")
-    available = viewer.hydraRenderers()
-    match = next((name for name in available if name.lower() == renderer.lower()), None)
-    if match is None:
-        raise ValueError(f"Unknown viewport renderer: {renderer}. Use one of: {list(available)}")
-    viewer.setHydraRenderer(match)
-    return {"renderer": viewer.currentHydraRenderer()}
-
-
-def frame_selection():
-    """Frame the viewport on the current selection."""
-    viewer = hou.ui.paneTabOfType(hou.paneTabType.SceneViewer)
-    if not viewer:
-        raise RuntimeError("No scene viewer found")
-    viewport = viewer.curViewport()
-    viewport.frameSelected()
-    return {"framed": "selection"}
-
-
-def frame_all():
-    """Frame the viewport on all geometry."""
-    viewer = hou.ui.paneTabOfType(hou.paneTabType.SceneViewer)
-    if not viewer:
-        raise RuntimeError("No scene viewer found")
-    viewport = viewer.curViewport()
-    viewport.frameAll()
-    return {"framed": "all"}
-
-
-def set_viewport_direction(direction):
-    """Set viewport to a standard direction: front, back, left, right, top, bottom, persp."""
-    viewer = hou.ui.paneTabOfType(hou.paneTabType.SceneViewer)
-    if not viewer:
-        raise RuntimeError("No scene viewer found")
-    vtype = DIRECTIONS.get(direction)
-    if vtype is None:
-        raise ValueError(f"Unknown direction: {direction}. Use: {list(DIRECTIONS)}")
-    viewer.curViewport().changeType(vtype)
-    return {"direction": direction}
 
 
 def set_current_network(path):
@@ -168,52 +124,6 @@ DIRECTIONS = {
     "bottom": hou.geometryViewportType.Bottom,
     "persp": hou.geometryViewportType.Perspective,
 }
-
-
-@contextmanager
-def kept_view(port):
-    """Put the viewport back the way the user left it.
-
-    A capture moves the view. The user is working in that same window, so every
-    change here is undone when the picture is written, whatever happens.
-    """
-    kind = port.type()
-    stash = port.defaultCamera().stash()
-    camera = port.camera()
-    try:
-        yield
-    finally:
-        try:
-            port.changeType(kind)
-            if camera:
-                port.setCamera(camera)
-            else:
-                port.setDefaultCamera(stash)
-                port.useDefaultCamera()
-        except hou.Error:
-            pass
-
-
-@contextmanager
-def kept_look(viewer):
-    """Put back the Hydra renderer, the shading and the camera guides that a
-    capture changes. Enter it after kept_network: each network has its own."""
-    # Outside LOPs the viewer has no Hydra renderer and no camera guides.
-    in_lops = viewer.pwd().childTypeCategory() == hou.lopNodeTypeCategory()
-    renderer = viewer.currentHydraRenderer() if in_lops else None
-    cameras = viewer.showCameras() if in_lops else None
-    shading = _shown_set(viewer).shadedMode()
-    try:
-        yield
-    finally:
-        try:
-            if in_lops:
-                if viewer.currentHydraRenderer() != renderer:
-                    viewer.setHydraRenderer(renderer)
-                viewer.setShowCameras(cameras)
-            _shown_set(viewer).setShadedMode(shading)
-        except (hou.Error, TypeError):
-            pass
 
 
 @contextmanager
@@ -256,26 +166,6 @@ def kept_display(node_path):
                     old_node.setRenderFlag(True)
             except (hou.ObjectWasDeleted, hou.PermissionError, AttributeError):
                 pass
-
-
-@contextmanager
-def kept_network(viewer, node_path):
-    """Show the network of a node in the viewer for the capture, and the old
-    network after. A viewer on another network draws nothing of the node."""
-    node = hou.node(node_path) if node_path else None
-    before = viewer.pwd()
-    network = node.parent() if node is not None else None
-    if network is None or network == before:
-        yield None
-        return
-    viewer.setPwd(network)
-    try:
-        yield {"from": before.path(), "to": network.path()}
-    finally:
-        try:
-            viewer.setPwd(before)
-        except hou.Error:
-            pass
 
 
 def orbit(port, azimuth=None, elevation=None):
@@ -375,10 +265,94 @@ def fit(port, what, fill=0.9):
     return what
 
 
+@contextmanager
+def private_viewer(viewer, network=None):
+    """A floating scene viewer of our own that starts from the view of the user.
+
+    A capture that changes the view, the network, the camera or the renderer
+    draws here, so the viewer of the user never changes: in Houdini 22 a
+    renderer switch drops a USD camera, setCamera resets the 2D window, and a
+    progressive render starts again from zero. A floating panel also draws
+    while the main window is minimized. It closes when the picture is written.
+    """
+    source = viewer.curViewport()
+    width, height = source.resolutionInPixels()
+    # A setPwd in any pane moves every pane that is not pinned, the viewer of
+    # the user too. Pin them while the private viewer changes its network.
+    followers = [tab for tab in hou.ui.paneTabs()
+                 if isinstance(tab, hou.PathBasedPaneTab) and not tab.isPin()]
+    home = followers[0].pwd() if followers else None
+    for tab in followers:
+        tab.setPin(True)
+    panel = hou.ui.curDesktop().createFloatingPanel(hou.paneTabType.SceneViewer,
+                                                    position=(0, 0), size=(width, height))
+    drawer = panel.paneTabOfType(hou.paneTabType.SceneViewer)
+    try:
+        # The panel holds a toolbar and borders: grow it so that its viewport
+        # has the shape of the viewport of the user. The panel has no size
+        # until a first setSize.
+        panel.setSize((width, height))
+        inner_width, inner_height = drawer.curViewport().resolutionInPixels()
+        panel.setSize((2 * width - inner_width, 2 * height - inner_height))
+        drawer.setPwd(network or viewer.pwd())
+        # Each network has its own viewport object: read it after the switch,
+        # or the flipbook draws nothing.
+        port = drawer.curViewport()
+        if drawer.pwd().childTypeCategory() == hou.lopNodeTypeCategory() and \
+                viewer.pwd().childTypeCategory() == hou.lopNodeTypeCategory():
+            drawer.setHydraRenderer(viewer.currentHydraRenderer())
+        port.changeType(source.type())
+        port.setDefaultCamera(source.defaultCamera().stash())
+        _shown_set(drawer).setShadedMode(_shown_set(viewer).shadedMode())
+        drawer.setUsingOCIO(viewer.usingOCIO())
+        drawer.setOCIODisplayView(viewer.getOCIODisplay(), viewer.getOCIOView())
+        yield drawer, port
+    finally:
+        # The panes that follow go back to their network before they unpin.
+        if home is not None:
+            drawer.setPwd(home)
+        panel.close()
+        for tab in followers:
+            tab.setPin(False)
+
+
+def set_renderer(viewer, renderer):
+    """Set the Hydra renderer of a viewer on a LOP network, for example
+    "Karma CPU" or "Houdini VK"."""
+    available = viewer.hydraRenderers()
+    match = next((name for name in available if name.lower() == renderer.lower()), None)
+    if match is None:
+        raise ValueError(f"Unknown viewport renderer: {renderer}. Use one of: {list(available)}")
+    viewer.setHydraRenderer(match)
+
+
+SHADINGS = {
+    "wireframe": hou.glShadingType.Wire,
+    "flat": hou.glShadingType.Flat,
+    "smooth": hou.glShadingType.Smooth,
+    "smooth_wire": hou.glShadingType.SmoothWire,
+}
+
+
+def set_shading(viewer, shading):
+    mode = SHADINGS.get(shading)
+    if mode is None:
+        raise ValueError(f"Unknown shading: {shading}. Use: {list(SHADINGS)}")
+    _shown_set(viewer).setShadedMode(mode)
+
+
+def set_direction(port, direction):
+    """Set the view to a standard direction: front, back, left, right, top,
+    bottom, persp."""
+    kind = DIRECTIONS.get(direction)
+    if kind is None:
+        raise ValueError(f"Unknown direction: {direction}. Use: {list(DIRECTIONS)}")
+    port.changeType(kind)
+
+
 def write_image(viewer, port, output=None, resolution=None, frames=None, settle=None,
-                shape=None):
-    """Write the viewport to a file, and confirm that the file is new and
-    holds more than the background.
+                shape=None, camera=None):
+    """Write the viewport to a file, and confirm that the file is new.
 
     hou.GeometryViewport has no image export in 21.0 or 22.0, so this is a
     flipbook of one frame. An image left by an earlier call must not pass for
@@ -390,11 +364,21 @@ def write_image(viewer, port, output=None, resolution=None, frames=None, settle=
     `yield (seconds, done)` gives the loop back until done() is true or the
     seconds pass. See server._step. The flipbook of such a renderer can
     write its file after it returns.
+
+    `camera` is the camera that the picture must look through. A renderer
+    switch can drop it a moment after it was set, and then the picture shows
+    the free view, so the link is read again just before the grab.
     """
     import time
     started = time.monotonic()
     if settle:
         yield float(settle), None
+    if camera and linked_camera(port) != camera:
+        port.setCamera(hou.node(camera) or camera)
+        if linked_camera(port) != camera:
+            raise RuntimeError(f"The viewer dropped the camera {camera} before the picture: it "
+                               f"looks through {linked_camera(port) or 'the free view'}. A "
+                               f"renderer switch can drop a camera; capture again.")
     if not output:
         output = new_file("mcp_viewport", ".png")
     output = os.path.abspath(output)
@@ -427,16 +411,11 @@ def write_image(viewer, port, output=None, resolution=None, frames=None, settle=
     viewer.flipbook(port, settings)
     if frames:
         return {"filepath": output, "frame_range": [start, end]}
-    if settle:
+    if not written():
+        # A Hydra renderer writes the file after the flipbook returns.
         yield 30.0, written
     if not written():
         raise RuntimeError(f"The flipbook wrote no image at {output}")
-    if blank(output):
-        raise RuntimeError(f"The picture at {output} holds only one colour: the view shows "
-                           f"nothing of the scene. Frame the node with `frame`, or check "
-                           f"its display flag and the network the viewer shows."
-                           + (f" A renderer such as Karma needs time to draw: give a larger "
-                              f"settle than {settle}." if settle else ""))
     return {"filepath": output, "resolution": image_size(output),
             "seconds": round(time.monotonic() - started, 2)}
 
@@ -446,18 +425,6 @@ def image_size(path):
     from PySide6.QtGui import QImage
     image = QImage(path)
     return [image.width(), image.height()]
-
-
-def blank(path):
-    """True when every pixel on a coarse grid of the picture has one colour."""
-    from PySide6.QtGui import QImage
-    image = QImage(path)
-    if image.isNull():
-        return False
-    width, height = image.width(), image.height()
-    colours = {image.pixel(width * column // 16, height * row // 16)
-               for column in range(16) for row in range(16)}
-    return len(colours) == 1
 
 
 def new_file(stem, suffix):
@@ -483,95 +450,117 @@ def _numbered(output, name):
 def capture(mode="viewport", node=None, output=None, camera=None, direction=None,
             shading=None, renderer=None, frame=None, target=None, look_from=None,
             radius=None, fill=0.9, frame_range=None, frames=None, resolution=None,
-            azimuth=None, elevation=None, settle=None):
-    """One picture of the viewport, or four, with the view put back after.
+            azimuth=None, elevation=None, settle=None, force_update=False):
+    """One picture of the viewport, or four. A generator, like write_image.
 
-    Every argument that moves the view is undone when the file is written, so
-    a capture never leaves the window of the user somewhere else. A generator,
-    like write_image.
+    A capture that only grabs the view draws in the viewer of the user, which
+    it does not change. Every other capture draws in a private viewer.
     """
-    from . import timing
-    viewer = hou.ui.paneTabOfType(hou.paneTabType.SceneViewer)
-    if not viewer:
-        raise RuntimeError("No scene viewer found")
+    viewer = user_viewer()
+    if force_update:
+        # In Manual update mode the viewer shows what cooked before.
+        hou.ui.triggerUpdate()
     aimed = target is not None or look_from is not None or radius is not None
     orbited = azimuth is not None or elevation is not None
-
-    with kept_display(node), kept_network(viewer, node) as switched:
-        # Read the viewport after the switch: a viewport object that was used
-        # on /obj stays the viewport of /obj, and a USD camera never takes.
-        port = viewer.curViewport()
-        with kept_look(viewer), kept_view(port):
-            if renderer:
-                set_viewport_renderer(renderer)
-            if settle and viewer.pwd().childTypeCategory() == hou.lopNodeTypeCategory():
-                # Camera guides draw over the render.
-                viewer.setShowCameras(False)
-            shape = None
-            if camera:
-                yield from look_through(viewer, port, camera)
-                shape = camera_shape(camera)
-            if direction:
-                set_viewport_direction(direction)
-            if shading:
-                set_viewport_display(shading_mode=shading)
-            # A node to look at is a node to frame, unless the caller aims by hand
-            # or looks through a camera.
-            framed = fit(port, frame or (None if aimed or camera or not node else node), fill)
-            if orbited:
-                orbit(port, azimuth, elevation)
-            if aimed:
-                aim(port, target, look_from, radius)
-
-            if mode == "flipbook":
-                span = frame_range or (frames if isinstance(frames, (list, tuple))
-                                       else list(hou.playbar.frameRange()))
-                if not output:
-                    output = new_file("mcp_flipbook", ".$F4.jpg")
-                if settle:
-                    # A flipbook of a range draws every frame with GL and does
-                    # not wait for Karma. One flipbook for each frame does.
-                    images = []
-                    with timing.keep_frame():
-                        for number in timing.frame_list({"start": span[0], "end": span[-1]}):
-                            hou.setFrame(number)
-                            shot = yield from write_image(
-                                viewer, port, hou.text.expandStringAtFrame(output, number),
-                                resolution, settle=settle, shape=shape)
-                            images.append({"frame": number, **shot})
-                    report = {"images": images, "filepath": output}
-                else:
-                    report = yield from write_image(viewer, port, output, resolution,
-                                                    frames=(float(span[0]), float(span[-1])),
-                                                    shape=shape)
-            elif mode == "quad":
-                images = []
-                for name in ("top", "front", "right", "persp"):
-                    set_viewport_direction(name)
-                    fit(port, frame or (node or "all"), fill)
-                    shot = yield from write_image(viewer, port, _numbered(output, name),
-                                                  resolution, settle=settle, shape=shape)
-                    images.append({"view": name, **shot})
-                report = {"images": images, "filepath": images[-1]["filepath"]}
-            elif frames is not None:
-                images = []
-                with timing.keep_frame():
-                    for number in timing.frame_list(frames):
-                        hou.setFrame(number)
-                        shot = yield from write_image(viewer, port,
-                                                      _numbered(output, f"{number:g}"),
-                                                      resolution, settle=settle, shape=shape)
-                        images.append({"frame": number, **shot})
-                report = {"images": images, "filepath": images[0]["filepath"]}
-            else:
-                report = yield from write_image(viewer, port, output, resolution,
-                                                settle=settle, shape=shape)
-            if aimed or orbited:
-                report["view"] = _view(port)
-    report["framed"] = framed
-    report["displayed"] = node
-    if switched:
-        report["viewer_network"] = (f"The viewer showed {switched['from']}, so it showed "
-                                    f"{switched['to']} for the picture and went back after.")
+    changes = mode == "quad" or aimed or orbited or any(
+        (node, camera, direction, shading, renderer, frame))
+    minimized = hou.qt.mainWindow().isMinimized()
+    look = dict(mode=mode, node=node, output=output, camera=camera, direction=direction,
+                shading=shading, renderer=renderer, frame=frame, target=target,
+                look_from=look_from, radius=radius, fill=fill, frame_range=frame_range,
+                frames=frames, resolution=resolution, azimuth=azimuth,
+                elevation=elevation, settle=settle, aimed=aimed, orbited=orbited)
+    with kept_display(node):
+        if not (changes or minimized):
+            return (yield from _draw(viewer, viewer.curViewport(), **look))
+        network = hou.node(node).parent() if node else None
+        if not (camera or direction or aimed or orbited or node or frame):
+            # Only the look changes: keep the camera that the user looks through.
+            look["camera"] = linked_camera(viewer.curViewport())
+        with private_viewer(viewer, network) as (drawer, port):
+            report = yield from _draw(drawer, port, private=True, **look)
+    report["viewer"] = ("A private floating viewer drew the picture and closed. The viewer "
+                        "of the user did not change.")
+    if minimized:
+        report["minimized"] = ("The Houdini window is minimized, and a minimized viewer draws "
+                               "nothing, so a private viewer drew the picture.")
     return report
 
+
+def _draw(viewer, port, mode, node, output, camera, direction, shading, renderer, frame,
+          target, look_from, radius, fill, frame_range, frames, resolution, azimuth,
+          elevation, settle, aimed, orbited, private=False):
+    """Aim `port` of `viewer` as asked and write the pictures."""
+    from . import timing
+    if renderer:
+        set_renderer(viewer, renderer)
+    if private and settle and viewer.pwd().childTypeCategory() == hou.lopNodeTypeCategory():
+        # Camera guides draw over the render.
+        viewer.setShowCameras(False)
+    shape = None
+    if camera and camera != linked_camera(port):
+        yield from look_through(viewer, port, camera)
+    if camera:
+        shape = camera_shape(camera)
+    if direction:
+        set_direction(port, direction)
+    if shading:
+        set_shading(viewer, shading)
+    # A node to look at is a node to frame, unless the caller aims by hand
+    # or looks through a camera.
+    framed = fit(port, frame or (None if aimed or camera or not node else node), fill)
+    if orbited:
+        orbit(port, azimuth, elevation)
+    if aimed:
+        aim(port, target, look_from, radius)
+
+    if mode == "flipbook":
+        span = frame_range or (frames if isinstance(frames, (list, tuple))
+                               else list(hou.playbar.frameRange()))
+        if not output:
+            output = new_file("mcp_flipbook", ".$F4.jpg")
+        if settle:
+            # A flipbook of a range draws every frame with GL and does
+            # not wait for Karma. One flipbook for each frame does.
+            images = []
+            with timing.keep_frame():
+                for number in timing.frame_list({"start": span[0], "end": span[-1]}):
+                    hou.setFrame(number)
+                    shot = yield from write_image(
+                        viewer, port, hou.text.expandStringAtFrame(output, number),
+                        resolution, settle=settle, shape=shape, camera=camera)
+                    images.append({"frame": number, **shot})
+            report = {"images": images, "filepath": output}
+        else:
+            report = yield from write_image(viewer, port, output, resolution,
+                                            frames=(float(span[0]), float(span[-1])),
+                                            shape=shape, camera=camera)
+    elif mode == "quad":
+        images = []
+        for name in ("top", "front", "right", "persp"):
+            set_direction(port, name)
+            fit(port, frame or (node or "all"), fill)
+            shot = yield from write_image(viewer, port, _numbered(output, name),
+                                          resolution, settle=settle, shape=shape)
+            images.append({"view": name, **shot})
+        report = {"images": images, "filepath": images[-1]["filepath"]}
+    elif frames is not None or frame_range:
+        images = []
+        with timing.keep_frame():
+            for number in timing.frame_list(frames if frames is not None else
+                                            {"start": frame_range[0], "end": frame_range[-1]}):
+                hou.setFrame(number)
+                shot = yield from write_image(viewer, port, _numbered(output, f"{number:g}"),
+                                              resolution, settle=settle, shape=shape,
+                                              camera=camera)
+                images.append({"frame": number, **shot})
+        report = {"images": images, "filepath": images[0]["filepath"]}
+    else:
+        report = yield from write_image(viewer, port, output, resolution,
+                                        settle=settle, shape=shape, camera=camera)
+    if aimed or orbited:
+        report["view"] = _view(port)
+    report["framed"] = framed
+    report["displayed"] = node
+    report["camera"] = linked_camera(port)
+    return report

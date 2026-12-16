@@ -49,7 +49,12 @@ def tool(mode: str = "scene", path: str = None, pattern: str = None,
         "takes"        — the takes, and which take is current.
         "caches"       — file caches under `path` and their state on disk.
         "render_nodes" — the ROP nodes in /out.
-        "viewports"    — the panes, and what the scene viewer shows.
+        "viewports"    — the panes, and what the scene viewer shows: network,
+                         camera (a node or a USD camera prim), renderer,
+                         shading, the 2D pan and zoom as window_offset
+                         and window_size, and the OCIO display and view as
+                         view_transform. No call sets the 2D window: in
+                         Houdini 22 a set drops the camera link.
         "changes"      — what the user changed in the network `path` since
                          your last call: nodes added, deleted, renamed or
                          moved, wires, flags and parameter values. Your own
