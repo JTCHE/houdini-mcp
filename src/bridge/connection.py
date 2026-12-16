@@ -392,9 +392,11 @@ def start_headless(version: str = None, wait_seconds: float = 90.0) -> str:
                        f"Houdini may want a license. Start Houdini yourself and try again.")
 
 
-def start_gui(hip: str = None, version: str = None, wait_seconds: float = 240.0) -> str:
+def start_gui(hip: str = None, version: str = None, minimized: bool = False,
+              wait_seconds: float = 240.0) -> str:
     """Start Houdini with its window, apart from the bridge, and wait for the
-    plugin to listen. The bridge does not stop it. hip is a file to open."""
+    plugin to listen. The bridge does not stop it. hip is a file to open.
+    minimized: the window minimizes itself when the plugin starts."""
     hython = find_hython(version)
     houdini = hython and os.path.join(os.path.dirname(hython),
                                       "houdini.exe" if os.name == "nt" else "houdini")
@@ -410,7 +412,8 @@ def start_gui(hip: str = None, version: str = None, wait_seconds: float = 240.0)
     # statistics question and the Start Here window, both over the viewport.
     # This is a Houdini that the bridge starts, so the choice is the caller's,
     # not a change to what the user set.
-    environment = {**houdini_env(), "HOUDINI_NO_START_PAGE_SPLASH": "1"}
+    environment = {**houdini_env(), "HOUDINI_NO_START_PAGE_SPLASH": "1",
+                   protocol.MINIMIZED: "1" if minimized else "0"}
     process = subprocess.Popen([houdini] + ([hip] if hip else []), env=environment,
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, **detach)

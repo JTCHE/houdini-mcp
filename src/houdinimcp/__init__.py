@@ -16,8 +16,13 @@ def start_server():
     if getattr(hou.session, "houdinimcp_server", None):
         print("HoudiniMCP server is already running.")
         return hou.session.houdinimcp_server
+    import os
+    from .protocol import MINIMIZED
     server = HoudiniMCPServer()
     server.start()
+    if hou.isUIAvailable() and os.environ.get(MINIMIZED) == "1":
+        # capture draws a minimized window through a private viewer.
+        hou.qt.mainWindow().showMinimized()
     hou.session.houdinimcp_server = server
     return server
 

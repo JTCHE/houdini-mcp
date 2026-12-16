@@ -16,6 +16,9 @@ import sys
 # A fixed number is not safe: Windows reserves blocks of ports for Hyper-V and
 # WSL, and a bind in such a block fails with WinError 10013.
 FORCED_PORT = int(os.environ["HOUDINIMCP_PORT"]) if os.environ.get("HOUDINIMCP_PORT") else None
+# Set to "1" for a Houdini window that minimizes itself when the plugin starts:
+# an agent window that does not cover the windows of the user.
+MINIMIZED = "HOUDINIMCP_MINIMIZED"
 
 # The IPv4 loopback address, not "localhost". On Windows a connect to
 # "localhost" tries ::1 first, and that refusal costs about a second for each
