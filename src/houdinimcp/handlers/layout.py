@@ -820,16 +820,16 @@ def problems(network, nodes=None):
     boxes = {item: box(item) for item in children}
     shapes = {item: _shape(item) for item in children}
     for source, output, reader, index, via in _wires(children):
-        if not (reader in mine or source in mine):
-            continue
-        if vertical and _pos(reader)[1] > _pos(source)[1] - 0.2 and not via:
-            faults.append(f"{reader.name()} is not below its input {source.name()}")
+        # A wire of other nodes still counts when one of `mine` is in its way.
+        ends = reader in mine or source in mine
         between = _between(source, reader, via, children)
-        if between:
+        if ends and vertical and _pos(reader)[1] > _pos(source)[1] - 0.2 and not via:
+            faults.append(f"{reader.name()} is not below its input {source.name()}")
+        if between and (ends or any(node in mine for node in between)):
             faults.append(f"the wire {source.name()} -> {reader.name()} runs down its column "
                           f"past {between[0].name()}: hang it on two dots left of the column, "
                           f"one under {source.name()} and one above {reader.name()}")
-        if via and vertical and abs(_pos(reader)[0] - _pos(source)[0]) < SLOT_X / 2 and any(
+        if ends and via and vertical and abs(_pos(reader)[0] - _pos(source)[0]) < SLOT_X / 2 and any(
                 _pos(dot)[0] > _pos(source)[0] + _size(source)[0] for dot in via):
             faults.append(f"the dots of the wire {source.name()} -> {reader.name()} lie right "
                           f"of the column, on the node names: put the dot lane left of it")
@@ -838,7 +838,8 @@ def problems(network, nodes=None):
                            [_in_point(reader, index)], curved)
         for p, q in zip(points, points[1:]):
             behind = next((item for item, shape in shapes.items()
-                           if item not in (source, reader) and _crosses(p, q, shape)), None)
+                           if item not in (source, reader) and (ends or item in mine)
+                           and _crosses(p, q, shape)), None)
             if behind is not None:
                 faults.append(f"the wire {source.name()} -> {reader.name()} passes behind "
                               f"{behind.name()}")
