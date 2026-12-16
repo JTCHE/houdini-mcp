@@ -7,6 +7,8 @@ A message is one frame: a 4-byte big-endian length, then a UTF-8 JSON body.
 The length lets the reader find the end of a message. Without it, a large
 payload or two queued messages break the parse.
 """
+import functools
+import hashlib
 import json
 import os
 import struct
@@ -94,7 +96,8 @@ def announce(port: int, facts: dict) -> None:
 
 def withdraw(port: int) -> None:
     """Remove the files of a plugin that stopped listening."""
-    for path in (_session_file(port), output_file(port), interrupt_file(port)):
+    for path in (_session_file(port), output_file(port), interrupt_file(port),
+                 script_state_file(port)):
         try:
             os.remove(path)
         except OSError:
@@ -142,6 +145,32 @@ def output_file(port: int) -> str:
     """What a running script has printed so far, for a caller that cannot wait
     for the answer."""
     return os.path.join(SESSIONS_DIR, f"{port}.out")
+
+
+def script_state_file(port: int) -> str:
+    """Whether the script of execute still runs, and where it ended. The
+    bridge reads it when its wait for the answer ends first."""
+    return os.path.join(SESSIONS_DIR, f"{port}.state")
+
+
+@functools.lru_cache(maxsize=None)
+def build() -> str:
+    """A short hash of the plugin source that this process runs.
+
+    Houdini runs a copy of the plugin that the installer made, so the bridge
+    and the plugin can run different code with the same version number. Line
+    ends do not count: a checkout on Windows and a wheel hold the same code.
+    """
+    package = os.path.dirname(os.path.abspath(__file__))
+    files = sorted(os.path.relpath(os.path.join(folder, name), package).replace("\\", "/")
+                   for folder, _, names in os.walk(package) for name in names
+                   if name.endswith(".py"))
+    digest = hashlib.sha256()
+    for name in files:
+        digest.update(name.encode())
+        with open(os.path.join(package, name), "rb") as handle:
+            digest.update(handle.read().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:10]
 
 
 def encode(message) -> bytes:

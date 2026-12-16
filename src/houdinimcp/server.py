@@ -11,10 +11,6 @@ import hou
 from . import protocol, watchdog
 from .tools import dispatch
 
-EXTENSION_NAME = "Houdini MCP"
-EXTENSION_VERSION = (0, 2)
-EXTENSION_DESCRIPTION = "Connect Houdini to Claude via MCP"
-
 WAITING = object()   # a call that waits for the event loop; see _step
 
 
@@ -27,6 +23,8 @@ def identity() -> dict:
         "product": hou.applicationName(),
         "ui": hou.isUIAvailable(),
         "hip": hou.hipFile.path(),
+        # The bridge compares it with its own, to find a plugin copy that is old.
+        "build": protocol.build(),
         **({"update_mode": "manual"} if _manual() else {}),
     }
 

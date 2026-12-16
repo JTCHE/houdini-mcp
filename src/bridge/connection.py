@@ -33,6 +33,8 @@ _attached_port = None
 _last_session = None
 # Said once in the next result: the bridge changed the session on its own.
 _notice = None
+# The ports whose plugin build differs from this bridge, said once each.
+_warned_ports = set()
 
 
 class HoudiniError(ToolError):
@@ -611,6 +613,10 @@ def status() -> dict:
     except HoudiniError as error:
         report.update({"connected": False, "port_is_listening": False,
                        "problem": str(error)})
+    report["bridge_build"] = protocol.build()
+    mismatch = build_mismatch()
+    if mismatch:
+        report["build_mismatch"] = mismatch
     report["headless_started_by_bridge"] = headless_is_ours()
     report["attached_port"] = _attached_port
     report["sessions"] = live_sessions()
@@ -628,14 +634,35 @@ def call(command: str, params: Dict[str, Any] = None, timeout: float = 60.0,
     Raises HoudiniError with the next action in the message. Every tool uses
     this, so no tool has to know about the socket.
     """
-    global _last_session
+    global _last_session, _notice
+    # An argument that the caller did not give takes the default of the plugin.
+    # Sent as null, it reaches a plugin of another version as an argument that
+    # its run() does not take, and every call of that tool fails.
+    given = {key: value for key, value in (params or {}).items() if value is not None}
     started = time.monotonic()
-    response = connection().send({"type": command, "params": params or {}}, timeout, label)
+    response = connection().send({"type": command, "params": given}, timeout, label)
     _last_session = {**response.get("session", {}), "seconds": round(time.monotonic() - started, 3)}
+    mismatch = build_mismatch()
     if response.get("status") == "error":
         raise HoudiniError(f"Houdini refused '{command}' ({session_line()}): "
-                           f"{response.get('message', 'no message')}")
+                           f"{response.get('message', 'no message')}"
+                           f"{' ' + mismatch if mismatch else ''}")
+    if mismatch and _last_session.get("port") not in _warned_ports:
+        _warned_ports.add(_last_session.get("port"))
+        _notice = f"{_notice} {mismatch}" if _notice else mismatch
     return response.get("result", {})
+
+
+def build_mismatch() -> Optional[str]:
+    """What to do when the plugin in the Houdini that answered last runs other
+    code than this bridge. None when they match."""
+    if not _last_session or _last_session.get("build") == protocol.build():
+        return None
+    plugin = _last_session.get("build") or "older than the build check"
+    return (f"The plugin in this Houdini is build {plugin}, and this bridge is build "
+            f"{protocol.build()}. They are different versions, so a mode or an argument "
+            f"of a tool can be missing in Houdini. Run houdinimcp-install, then restart "
+            f"Houdini.")
 
 
 def session_line() -> str:
