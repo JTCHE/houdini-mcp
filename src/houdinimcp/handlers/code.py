@@ -1,6 +1,8 @@
 """Run code inside the Houdini session."""
 import io
+import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -12,6 +14,25 @@ from .. import protocol, watchdog
 from . import parameters
 
 LIMIT = 20_000
+# HScript commands that crash a Houdini with a window. gpumem reads the memory
+# of the viewport renderer: with a Karma XPU viewport, Houdini 22.0 crashed in
+# GUI_GeoRender::gpuMemoryUsage.
+CRASH_IN_WINDOW = ("gpumem",)
+
+
+def refuse_crashing(code):
+    """Refuse code that names a command which crashes a Houdini with a window.
+    The user loses the work after the last save, so the check runs before the
+    code, also in Python, which reaches HScript through hou.hscript."""
+    if not code or not hou.isUIAvailable():
+        return
+    for command in CRASH_IN_WINDOW:
+        if re.search(rf"\b{command}\b", code):
+            raise ValueError(
+                f"The code uses '{command}', and this command crashed a Houdini with a "
+                f"window. Nothing ran. Read the GPU memory of each Houdini with session "
+                f"action='list', or run the command in a headless Houdini (session "
+                f"action='start').")
 
 
 class _Live(io.StringIO):
@@ -213,6 +234,7 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
                              f"must exist on the machine that runs Houdini.")
         with open(file, encoding="utf-8") as handle:
             code = handle.read()
+        refuse_crashing(code)
     if not code:
         raise ValueError("Give source, the code to run, or file, a path to a script.")
 
@@ -225,7 +247,9 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
         namespace["__file__"] = file
     argv = sys.argv
     sys.argv = [name] + [str(arg) for arg in args or ()]
-    failed = stopped = None
+    failed = stopped = line = None
+    state_file = protocol.script_state_file(server.port) if server else None
+    _write_state(state_file, "running")
     watchdog.budget(timeout)
     writes = _Writes()
     try:
@@ -233,15 +257,19 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
             exec(compile(code, name, "exec"), namespace)
     except watchdog.Stopped:
         stopped = watchdog.handled()
+        line = _script_line(name)
         failed = f"Stopped, because {stopped}. Here is where it was:\n{traceback.format_exc()}"
     except Exception as error:
         # The output that came before the error is often the whole answer, so
         # it goes back with the error instead of being lost with it.
+        line = _script_line(name)
         failed = f"{type(error).__name__}: {error}\n{traceback.format_exc()}"
         traceback.print_exc(file=sys.stderr)
     finally:
         sys.argv = argv
         stdout_capture.close_file()
+        _write_state(state_file, "stopped" if stopped else "failed" if failed else "finished",
+                     line, stopped)
 
     report = {
         "executed": failed is None,
@@ -276,6 +304,28 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
     if failed:
         report["error"] = failed
     return report
+
+
+def _write_state(path, state, line=None, reason=None):
+    """Write where the script is, for a bridge whose wait ends before the
+    answer: the work after the script (the checks of its writes, a cook that
+    it started) can take longer than the script."""
+    if not path:
+        return
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"state": state, "line": line, "reason": reason, "time": time.time()},
+                      handle)
+    except OSError:
+        pass
+
+
+def _script_line(name):
+    """The line of the script where the exception that is handled now came
+    from, or None when it came from outside the script."""
+    frames = [frame for frame in traceback.extract_tb(sys.exc_info()[2])
+              if frame.filename == name]
+    return frames[-1].lineno if frames else None
 
 
 def _cut(name, text):

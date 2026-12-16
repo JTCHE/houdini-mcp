@@ -7,10 +7,13 @@ A message is one frame: a 4-byte big-endian length, then a UTF-8 JSON body.
 The length lets the reader find the end of a message. Without it, a large
 payload or two queued messages break the parse.
 """
+import functools
+import hashlib
 import json
 import os
 import struct
 import sys
+import time
 
 # Without HOUDINIMCP_PORT the plugin lets the operating system pick a free port.
 # A fixed number is not safe: Windows reserves blocks of ports for Hyper-V and
@@ -94,7 +97,8 @@ def announce(port: int, facts: dict) -> None:
 
 def withdraw(port: int) -> None:
     """Remove the files of a plugin that stopped listening."""
-    for path in (_session_file(port), output_file(port), interrupt_file(port)):
+    for path in (_session_file(port), output_file(port), interrupt_file(port),
+                 script_state_file(port)):
         try:
             os.remove(path)
         except OSError:
@@ -114,18 +118,31 @@ def sessions() -> list:
     for name in names:
         if not name.endswith(".json"):
             continue
-        path = os.path.join(SESSIONS_DIR, name)
-        try:
-            with open(path) as handle:
-                entry = json.load(handle)
-        except (OSError, ValueError):
-            continue
+        entry = read_json(os.path.join(SESSIONS_DIR, name))
         # A file that is not a session (a half-written one, or any other JSON
         # value) must not crash every tool: the SDK reports that crash as a
         # bare "Error executing tool <name>".
         if isinstance(entry, dict) and isinstance(entry.get("port"), int):
             found.append(entry)
     return found
+
+
+def read_json(path: str):
+    """The value in a JSON file, or None when there is no file or no value.
+
+    The plugin writes its files in place, so a reader can find one empty for a
+    moment. A session that is missing from one read is a session the bridge
+    does not count, and with two sessions it then picks the other one.
+    """
+    for attempt in (1, 2):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except OSError:
+            return None
+        except ValueError:
+            time.sleep(0.05)
+    return None
 
 
 def _session_file(port: int) -> str:
@@ -142,6 +159,32 @@ def output_file(port: int) -> str:
     """What a running script has printed so far, for a caller that cannot wait
     for the answer."""
     return os.path.join(SESSIONS_DIR, f"{port}.out")
+
+
+def script_state_file(port: int) -> str:
+    """Whether the script of execute still runs, and where it ended. The
+    bridge reads it when its wait for the answer ends first."""
+    return os.path.join(SESSIONS_DIR, f"{port}.state")
+
+
+@functools.lru_cache(maxsize=None)
+def build() -> str:
+    """A short hash of the plugin source that this process runs.
+
+    Houdini runs a copy of the plugin that the installer made, so the bridge
+    and the plugin can run different code with the same version number. Line
+    ends do not count: a checkout on Windows and a wheel hold the same code.
+    """
+    package = os.path.dirname(os.path.abspath(__file__))
+    files = sorted(os.path.relpath(os.path.join(folder, name), package).replace("\\", "/")
+                   for folder, _, names in os.walk(package) for name in names
+                   if name.endswith(".py"))
+    digest = hashlib.sha256()
+    for name in files:
+        digest.update(name.encode())
+        with open(os.path.join(package, name), "rb") as handle:
+            digest.update(handle.read().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:10]
 
 
 def encode(message) -> bytes:

@@ -9,6 +9,7 @@ MODES = ("python", "hscript", "expression", "vex_check", "env")
 
 def run(source=None, mode="python", language="hscript", name=None, file=None,
         globals=None, args=None, timeout=None):
+    code.refuse_crashing(source)
     if mode == "python":
         return code.execute_code(source, True, file, globals, args, timeout)
     if mode == "hscript":
