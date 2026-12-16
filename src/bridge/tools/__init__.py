@@ -27,7 +27,8 @@ TOOLS = {}
 MODES = {}
 # A name that agents guess -> the names that tools use for it, singular first.
 # A tool that takes the guessed name itself keeps it.
-ALIASES = {"node": ("path", "paths"), "code": ("source",)}
+ALIASES = {"node": ("path", "paths"), "code": ("source",), "mode": ("action",),
+           "action": ("mode",)}
 
 
 def build() -> list:
