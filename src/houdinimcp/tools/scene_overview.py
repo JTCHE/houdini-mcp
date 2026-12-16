@@ -6,7 +6,8 @@ from ..handlers import (cache, cameras, changes, context, lop, materials, nodes,
 MUTATES = False
 
 MODES = ("scene", "network", "children", "search", "node_types", "errors",
-         "materials", "lights", "takes", "caches", "render_nodes", "cameras", "viewports", "changes")
+         "materials", "lights", "takes", "caches", "render_nodes", "cameras", "viewports",
+         "changes")
 
 
 def run(mode="scene", path=None, pattern=None, node_type=None, category=None,
