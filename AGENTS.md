@@ -17,8 +17,8 @@ what shape a change must take. Every other rule here serves it.
 
 ## Rules
 
-- Use ASD-STE100 Simplified Technical English in all writing: replies, comments,
-  commits, pull requests.
+- Use ASD-STE100 Simplified Technical English in comments,
+  commits and pull requests, not in chat replies.
 - Do not keep backward compatibility. Delete the old path. Do not add fallbacks,
   shims, or migrations.
 - Do not write documentation that a person can get from the code. Write a short
