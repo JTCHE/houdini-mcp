@@ -6,14 +6,14 @@ that used this server wrote them, one file for each finding.
 **Vault:** the line `OBSIDIAN_VAULT_PATH` in `.env.obsidian` in the repository
 root. That file is not in git, and the path must never go into a file that is.
 
-**Folder:** `<vault>/side projects/Houdini/HoudiniMCP/`
-**Base:** `HoudiniMCP — Fork.base` in that folder, which is the view of it.
+**Folder:** `<vault>/Personal/side projects/Houdini/HoudiniMCP/`
+**Base:** `tracker/HoudiniMCP — Issue Tracker.base` in that folder, which is the view of it.
 
 Specs live under `specs/<Type>/<Status>/` in that folder (e.g.
 `specs/Issue/Open/`, `specs/Feature/Closed/`), sorted there by the Advanced
-Note Mover plugin. A `.md` file directly in the folder, next to the base, is
-not a spec: it is either `HoudiniMCP — Mission Statement.md`, a base file, or
-an undated feedback log with no `Type`/`Status` frontmatter.
+Note Mover plugin. File a new spec directly in the folder: the plugin moves it
+within 5 minutes. Notes that are not specs, such as `HoudiniMCP — Mission
+Statement.md`, live in `docs/`.
 
 ## Spec format
 
