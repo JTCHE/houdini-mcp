@@ -10,7 +10,7 @@ import re
 
 import hou
 
-from . import cache_version, licence, live_simulation, saved_networks
+from . import cache_version, licence, live_simulation, saved_networks, shown_simulation
 
 
 class RuleBroken(Exception):
@@ -46,6 +46,11 @@ def _geometry_at_frame(guard, node, frame, *rest, **named):
     return guard.live(node, frame)
 
 
+def _play(guard):
+    return shown_simulation.problem_at(shown_simulation.shown_nodes(),
+                                       hou.playbar.playbackRange()[1])
+
+
 def _hscript(guard, command, *rest, **named):
     found = re.search(r"(?:^|[;\n])\s*(mwrite|render|opcook)\b", command)
     if found:
@@ -62,6 +67,8 @@ DOORS = [(hou.hipFile, name, _save) for name in ("save", "saveAndBackup",
     (hou.OpNode, "cook", _cook),
     (hou.SopNode, "geometry", _geometry),
     (hou.SopNode, "geometryAtFrame", _geometry_at_frame),
+    (hou.playbar, "play", _play),
+    (hou.playbar, "reverse", _play),
     (hou, "hscript", _hscript),
 ]
 

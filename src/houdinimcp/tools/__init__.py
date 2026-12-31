@@ -14,7 +14,7 @@ import pkgutil
 import hou
 
 from ..handlers import changes, layout_watch
-from ..rules import guard, live_simulation
+from ..rules import guard, live_simulation, shown_simulation
 
 MODULES = sorted(module.name for module in pkgutil.iter_modules(__path__))
 
@@ -35,13 +35,21 @@ def dispatch(command: str, params: dict, label: str = None):
         raise guard.RuleBroken(problem)
     label = label or f"MCP: {command}"
     steps = len(hou.undos.undoLabels())
+    shown = shown_simulation.Watch()
     with guard.Guard() as held:
         try:
             result = _run(command, params, label)
+            # A waiting call moves the frame in its later steps, and puts it back.
+            problem = None if inspect.isgenerator(result) else shown.problem(command)
+            if problem:
+                guard.note(problem)
         except Exception:
             if not held.refusals:
+                if shown.problem(command):
+                    shown.restore_frame()
                 raise
     if held.refusals:
+        shown.restore_frame()
         # In the open group of a batch, the batch undoes its own steps.
         labels = hou.undos.undoLabels()
         if len(labels) > steps and labels[0] == label:
