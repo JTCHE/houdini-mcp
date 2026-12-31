@@ -1,5 +1,6 @@
 """batch — several tool calls in one round trip, all or nothing."""
 import json
+import re
 from typing import Any, Dict, List
 
 from mcp.server.mcpserver import Image
@@ -99,7 +100,8 @@ def _references(value):
     elif isinstance(value, list):
         for item in value:
             yield from _references(item)
-    elif isinstance(value, str) and value.startswith("$"):
-        key = value[1:].split("/", 1)[0]
-        if key and not key.isupper():
-            yield key
+    elif isinstance(value, str):
+        # An expression such as `$F < ch("start")` holds more than a name.
+        found = re.fullmatch(r"\$([\w-]+)(/.*)?", value)
+        if found and not found.group(1).isupper():
+            yield found.group(1)

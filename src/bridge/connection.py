@@ -33,8 +33,8 @@ _attached_port = None
 _last_session = None
 # Said once in the next result: the bridge changed the session on its own.
 _notice = None
-# The ports whose plugin build differs from this bridge, said once each.
-_warned_ports = set()
+# The plugin builds that differ from this bridge, said once each.
+_warned_builds = set()
 
 
 class HoudiniError(ToolError):
@@ -677,15 +677,24 @@ def call(command: str, params: Dict[str, Any] = None, timeout: float = 60.0,
     started = time.monotonic()
     response = connection().send({"type": command, "params": given}, timeout, label)
     _last_session = {**response.get("session", {}), "seconds": round(time.monotonic() - started, 3)}
-    mismatch = build_mismatch()
+    mismatch = _new_mismatch()
     if response.get("status") == "error":
         raise HoudiniError(f"Houdini refused '{command}' ({session_line()}): "
                            f"{response.get('message', 'no message')}"
                            f"{' ' + mismatch if mismatch else ''}")
-    if mismatch and _last_session.get("port") not in _warned_ports:
-        _warned_ports.add(_last_session.get("port"))
+    if mismatch:
         _notice = f"{_notice} {mismatch}" if _notice else mismatch
     return response.get("result", {})
+
+
+def _new_mismatch() -> Optional[str]:
+    """The mismatch, the first time that this bridge meets a build."""
+    mismatch = build_mismatch()
+    build = (_last_session or {}).get("build")
+    if not mismatch or build in _warned_builds:
+        return None
+    _warned_builds.add(build)
+    return mismatch
 
 
 def build_mismatch() -> Optional[str]:
@@ -694,10 +703,13 @@ def build_mismatch() -> Optional[str]:
     if not _last_session or _last_session.get("build") == protocol.build():
         return None
     plugin = _last_session.get("build") or "older than the build check"
+    # The build is read once, so the files on disk can be newer than this process.
+    fix = ("The files of the bridge changed after it started: restart the MCP client."
+           if protocol.build.__wrapped__() != protocol.build() else
+           "Run houdinimcp-install, then restart Houdini.")
     return (f"The plugin in this Houdini is build {plugin}, and this bridge is build "
             f"{protocol.build()}. They are different versions, so a mode or an argument "
-            f"of a tool can be missing in Houdini. Run houdinimcp-install, then restart "
-            f"Houdini.")
+            f"of a tool can be missing. {fix}")
 
 
 def session_line() -> str:

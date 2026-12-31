@@ -879,8 +879,15 @@ def revert_parameter(node_path, parm_name):
     parm = node.parm(parm_name)
     if not parm:
         raise ValueError(f"Parameter not found: {parm_name} on {node_path}")
-    parm.revertToDefaults()
-    return {"path": node_path, "parm": parm_name, "value": parm.eval(), "reverted": True}
+    parm.deleteAllKeyframes()
+    # A node can carry temporary defaults, as after a merge, and an expression
+    # can be one of them: go back to the defaults of the node type.
+    parm.revertToAndRestorePermanentDefaults()
+    left = _expression(parm)
+    report = {"path": node_path, "parm": parm_name, "value": parm.eval(), "reverted": True}
+    if left:
+        report["expression"] = left
+    return report
 
 
 def link_parameters(src_path, src_parm, dst_path, dst_parm):

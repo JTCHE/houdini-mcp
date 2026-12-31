@@ -28,6 +28,10 @@ def create_wrangle(parent_path, wrangle_type="attribwrangle", name=None, code=""
     return report
 
 
+# Attributes that Houdini itself names with one letter: velocity and spin.
+STANDARD = ("v", "w")
+
+
 def size_note(code):
     """The house rule for VEX that a person reads: built-in nodes first, and a
     wrangle only when it is about ten lines or less. None when the code keeps
@@ -36,7 +40,8 @@ def size_note(code):
     code = re.sub(r"\bfor\s*\(\s*int\s+[ij]\b", "for (int index", code)
     short = sorted(set(re.findall(r"\b(?:float|int|vector|vector2|vector4|string|matrix|"
                                   r"matrix3|dict)\s+([a-z])\b", code)) |
-                   {f"@{name}" for name in re.findall(r"\b[fiuvps]@([a-z]\d?)\b", code)})
+                   {f"@{name}" for name in re.findall(r"\b[fiuvps]@([a-z]\d?)\b", code)
+                    if name not in STANDARD})
     if short:
         return (f"Name each variable and attribute in plain words, in camelCase "
                 f"(outwardSpeed, distanceToShell): {', '.join(short)} says nothing to the "

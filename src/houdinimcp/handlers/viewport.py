@@ -410,6 +410,10 @@ def write_image(viewer, port, output=None, resolution=None, frames=None, settle=
 
     viewer.flipbook(port, settings)
     if frames:
+        if camera and linked_camera(port) != camera:
+            raise RuntimeError(f"The viewer dropped the camera {camera} during the flipbook, so "
+                               f"the pictures at {output} do not look through it. Use mode "
+                               f"'camera' with `frames`.")
         return {"filepath": output, "frame_range": [start, end]}
     if not written():
         # A Hydra renderer writes the file after the flipbook returns.
@@ -447,6 +451,9 @@ def _numbered(output, name):
     return f"{root}_{name}{ext or '.png'}"
 
 
+WARM_UP_SECONDS = 0.5
+
+
 def capture(mode="viewport", node=None, output=None, camera=None, direction=None,
             shading=None, renderer=None, frame=None, target=None, look_from=None,
             radius=None, fill=0.9, frame_range=None, frames=None, resolution=None,
@@ -478,6 +485,9 @@ def capture(mode="viewport", node=None, output=None, camera=None, direction=None
             # Only the look changes: keep the camera that the user looks through.
             look["camera"] = linked_camera(viewer.curViewport())
         with private_viewer(viewer, network) as (drawer, port):
+            # A new panel gets its size and its first drawing from the event
+            # loop. A picture before that has the wrong shape and view.
+            yield WARM_UP_SECONDS, None
             report = yield from _draw(drawer, port, private=True, **look)
     report["viewer"] = ("A private floating viewer drew the picture and closed. The viewer "
                         "of the user did not change.")
