@@ -19,7 +19,7 @@ class RuleBroken(Exception):
 
 def _save(guard, file_name=None, *rest, **named):
     path = file_name or hou.hipFile.path()
-    return licence.save_problem(path) or saved_networks.problem()
+    return licence.save_problem(path) or saved_networks.problem(path)
 
 
 def _merge(guard, file_name, *rest, **named):

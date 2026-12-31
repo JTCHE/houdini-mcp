@@ -48,8 +48,8 @@ class because:
         return False
 
 
-def problem():
-    """Why the scene must not be saved yet, or None."""
+def problem(path):
+    """Why the scene must not be saved to `path` yet, or None."""
     found = faults()
     if not found:
         return None
@@ -57,7 +57,7 @@ def problem():
         os.makedirs(protocol.data_dir(), exist_ok=True)
         with open(log_file(), "a", encoding="utf-8") as handle:
             handle.write(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"),
-                                     "scene": hou.hipFile.path(), "reason": _reason[-1],
+                                     "scene": path, "reason": _reason[-1],
                                      "faults": found}, ensure_ascii=False) + "\n")
         return None
     return (f"The scene is not saved. Networks that you changed have faults: "
