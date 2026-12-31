@@ -919,3 +919,23 @@ def lock_parameter(node_path, parm_name, locked=True):
         raise ValueError(f"Parameter not found: {parm_name} on {node_path}")
     parm.lock(locked)
     return {"path": node_path, "parm": parm_name, "locked": locked}
+
+
+def hold(parms):
+    """What `parms` hold now, keyframes included, to put back after."""
+    held = []
+    for parm in parms:
+        keys = parm.keyframes()
+        text = parm.parmTemplate().type() == hou.parmTemplateType.String
+        held.append((parm, keys, None if keys else
+                     (parm.unexpandedString() if text else parm.eval())))
+    return held
+
+
+def put_back(held):
+    for parm, keys, value in held:
+        parm.deleteAllKeyframes()
+        if keys:
+            parm.setKeyframes(keys)
+        else:
+            parm.set(value)

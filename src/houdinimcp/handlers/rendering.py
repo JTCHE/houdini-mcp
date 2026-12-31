@@ -153,16 +153,7 @@ def _engine_report(rop):
 
 def set_render_settings(path, settings):
     """Set render settings on a ROP node."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    changes = []
-    for name, value in settings.items():
-        parm = node.parm(name)
-        if parm:
-            parm.set(value)
-            changes.append(name)
-    return {"path": path, "changed": changes}
+    return parameters.set_parameters(path, settings)
 
 
 def create_render_node(render_type="opengl", name=None, parent_path="/out"):
@@ -219,26 +210,6 @@ def _scale_values(node, res_scale):
                      f"res_scale works on a USD Render ROP and a Karma ROP.")
 
 
-def _hold(parms):
-    """What `parms` hold now, keyframes included, to put back after."""
-    held = []
-    for parm in parms:
-        keys = parm.keyframes()
-        text = parm.parmTemplate().type() == hou.parmTemplateType.String
-        held.append((parm, keys, None if keys else
-                     (parm.unexpandedString() if text else parm.eval())))
-    return held
-
-
-def _put_back(held):
-    for parm, keys, value in held:
-        parm.deleteAllKeyframes()
-        if keys:
-            parm.setKeyframes(keys)
-        else:
-            parm.set(value)
-
-
 def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=False,
                  movie=None, fps=None, backdrop=None, camera=None, review_png=False):
     """Render a ROP node. `output_path`, `res_scale` and `camera` hold for
@@ -282,7 +253,7 @@ def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=
             raise ValueError(f"{node.path()} has no camera parameter.")
         camera_node, made = cameras.object_for(camera)
         values["camera"] = camera_node.path()
-    held = _hold([node.parm(name) for name in values])
+    held = parameters.hold([node.parm(name) for name in values])
     started = time.time()
     try:
         for name, value in values.items():
@@ -296,7 +267,7 @@ def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=
         else:
             node.render()
     finally:
-        _put_back(held)
+        parameters.put_back(held)
         if made is not None:
             made.destroy()
     report = {"path": path, "frames": [frames[0], frames[-1]],

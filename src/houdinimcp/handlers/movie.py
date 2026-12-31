@@ -73,12 +73,72 @@ def encode(files, output, fps, backdrop=None):
     # overlay reads the alpha of the frames as straight alpha. The encoder
     # refuses an odd width or height.
     result = subprocess.run(
-        [_encoder(), "-y", "-loglevel", "error", "-loop", "1", "-i", ground_path,
+        [_encoder(), "-y", "-loglevel", "error", "-loop", "1", "-framerate", str(fps),
+         "-i", ground_path,
          "-safe", "0", "-f", "concat", "-i", listing, "-filter_complex",
-         "[0:v][1:v]overlay=shortest=1:format=rgb,scale=trunc(iw/2)*2:trunc(ih/2)*2,"
-         "format=yuv420p", "-r", str(fps), "-frames:v", str(len(files)), "-c:v", "libopenh264",
+         f"{NUMBERED.format(fps=fps)}[frames];"
+         "[0:v][frames]overlay=shortest=1:format=rgb,"
+         "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-r", str(fps), "-frames:v", str(len(files)), "-c:v", "libopenh264",
          output], capture_output=True, text=True,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.returncode != 0 or not os.path.isfile(output):
         raise RuntimeError(f"The encoder failed: {result.stderr.strip()[-600:]}")
+    _check(listing, len(files), output, ground_path)
     return output
+
+
+# concat rounds each duration to 1/25 second, so the frames get their time from
+# their number. Without it, or with another rate on the backdrop, overlay
+# repeats frames, shows others late, and drops the last one.
+NUMBERED = "[1:v]settb=1/{fps},setpts=N"
+
+
+def _check(listing, count, output, ground_path):
+    """Raise when a frame of the movie shows another file than its own."""
+    import numpy
+    ground = _small(["-i", ground_path])[..., :3]
+    pictures = _small(["-safe", "0", "-f", "concat", "-i", listing])
+    alpha = pictures[..., 3:] / 255
+    wanted = pictures[..., :3] * alpha + ground * (1 - alpha)
+    shown = _small(["-i", output])[..., :3]
+    if len(shown) != count:
+        raise RuntimeError(f"The movie {output} holds {len(shown)} frames, and {count} were "
+                           f"given.")
+    # The encoder shifts colours a little, the same in every frame.
+    error = shown - wanted
+    error -= error.mean(axis=0)
+    axes = (1, 2, 3)
+    for step in (-1, 1):
+        change = numpy.roll(wanted, -step, axis=0) - wanted
+        # How far the frame went to its neighbour: 0 is its own picture, 1 the other.
+        gone = (error * change).sum(axis=axes) / numpy.maximum((change ** 2).sum(axis=axes), 1e-6)
+        wrong = (numpy.abs(change).mean(axis=axes) > SEEN) & (gone > 0.5)
+        # The first frame has no frame before it, and the last one none after it.
+        wrong[0 if step == -1 else -1] = False
+        if wrong.any():
+            number = int(numpy.flatnonzero(wrong)[0]) + 1
+            raise RuntimeError(f"Frame {number} of {count} in the movie {output} shows the "
+                               f"picture of frame {number + step}. The frames on disk are "
+                               f"right: {listing} lists them.")
+
+
+# Two frames that differ less than this, of 255, look the same.
+SEEN = 0.1
+
+
+def _small(source):
+    """Every frame of an ffmpeg input, as small RGBA pictures."""
+    import numpy
+    result = subprocess.run(
+        [_encoder(), "-loglevel", "error", *source, "-vsync", "0",
+         "-vf", f"scale={SMALL[0]}:{SMALL[1]}:flags=area", "-pix_fmt", "rgba",
+         "-f", "rawvideo", "-"],
+        capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if result.returncode != 0:
+        raise RuntimeError(f"The movie cannot be read back: "
+                           f"{result.stderr.decode(errors='replace').strip()[-600:]}")
+    return numpy.frombuffer(result.stdout, dtype=numpy.uint8).reshape(
+        -1, SMALL[1], SMALL[0], 4).astype(numpy.float32)
+
+
+SMALL = (96, 54)

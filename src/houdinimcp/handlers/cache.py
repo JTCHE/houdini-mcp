@@ -8,8 +8,11 @@ import glob
 import os
 import re
 import time
+from contextlib import contextmanager
 
 import hou
+
+from . import parameters
 
 # The parameter that names the file a node writes. The first one a node has
 # says which kind of cache node it is.
@@ -203,22 +206,54 @@ def clear_cache(path):
     raise ValueError(f"No clear cache button found on {path}")
 
 
+@contextmanager
+def _range_of(node, frame_range):
+    """Give the node this range until the block ends. `set` changes nothing on a
+    parameter with an expression, so its keyframes go away and come back."""
+    if not frame_range:
+        yield
+        return
+    values = dict(zip(("f1", "f2", "f3"), frame_range))
+    if len(frame_range) < 2 or not all(node.parm(name) for name in values):
+        raise ValueError(f"frame_range is [start, end], and {node.path()} must have the "
+                         f"parameters f1 and f2 for it.")
+    single = node.parm("trange")
+    if single and single.evalAsString() == "off":
+        values["trange"] = "normal"
+    held = parameters.hold([node.parm(name) for name in values])
+    try:
+        for name, value in values.items():
+            node.parm(name).deleteAllKeyframes()
+            node.parm(name).set(value)
+        yield
+    finally:
+        parameters.put_back(held)
+
+
 def write_cache(path, frame_range=None):
-    """Write cache for a file cache node."""
+    """Write the cache of a node, over its own range or over frame_range, and
+    say which frames are on disk."""
+    from ..rules import cache_version
     node = hou.node(path)
     if not node:
         raise ValueError(f"Node not found: {path}")
-    # Try common write/save buttons
-    for btn_name in ["execute", "save", "render"]:
-        parm = node.parm(btn_name)
-        if parm:
-            if frame_range and len(frame_range) == 2:
-                f1 = node.parm("f1")
-                f2 = node.parm("f2")
-                if f1:
-                    f1.set(frame_range[0])
-                if f2:
-                    f2.set(frame_range[1])
-            parm.pressButton()
-            return {"path": path, "writing": True, "button": btn_name}
-    raise ValueError(f"No write cache button found on {path}")
+    button = next((name for name in ("execute", "save", "render") if node.parm(name)), None)
+    if not button:
+        raise ValueError(f"No write cache button found on {path}")
+    output = _output_parm(node)
+    started = time.time()
+    with _range_of(node, frame_range):
+        frames = cache_version.frames_of(node)
+        node.parm(button).pressButton()
+    report = {"path": path, "button": button, "seconds": round(time.time() - started, 1),
+              "frame_range": [frames[0], frames[-1]]}
+    if not output:
+        return report
+    files = [output.evalAtFrame(frame) for frame in frames]
+    # Some file systems keep the time of a file in steps of two seconds.
+    missing = [file for file in files
+               if not os.path.isfile(file) or os.path.getmtime(file) < started - 2]
+    if missing:
+        raise RuntimeError(f"{path} wrote {len(files) - len(missing)} of {len(files)} frames in "
+                           f"{report['seconds']} seconds. The first one missing is {missing[0]}.")
+    return {**report, "frames_written": len(files), "first_file": files[0]}

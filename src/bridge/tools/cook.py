@@ -48,7 +48,9 @@ def tool(paths: Union[str, List[str]], mode: str = "cook",
                         the time. `frames` or `frame_range` cooks over more
                         than one frame; the playbar goes back to where it was.
         "cache_write" — write the file cache of the node. frame_range is
-                        [start, end]; without it the node writes its own range.
+                        [start, end], for this write only; without it the
+                        node writes its own range. The result counts the frames
+                        that are on disk, and a missing one is an error.
                         `playblast` in the result names the capture call that
                         draws this version through the shot camera: make it,
                         or give `override_reason`.
