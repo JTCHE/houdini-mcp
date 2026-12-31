@@ -84,7 +84,7 @@ point and primitive counts, and the nodes with errors.
 | No Houdini listens for the bridge           | Start Houdini, or click **Toggle MCP Server** on the HoudiniMCP shelf.                                                                                   |
 | No HoudiniMCP shelf                         | Restart Houdini. `houdinimcp-install --list` shows where the plugin went.                                                                                |
 | Houdini started from Git Bash has no plugin | Git Bash sets `HOME`. Set the user variable `HOUDINI_USER_PREF_DIR` to `%USERPROFILE%\Documents\houdini__HVER__`.                                        |
-| `capture` says there is no viewport         | The session is headless. Call `session` with `action="start_gui"`.                                                                                       |
+| `capture` says there is no viewport         | The session is headless. Call `session` with `action="start_gui"`: its window is hidden.                                                                 |
 | You must have a fixed port                  | Set `HOUDINIMCP_PORT` for Houdini and for the bridge. Without it, the plugin takes a free port from the operating system and tells the bridge which one. |
 
 </details>

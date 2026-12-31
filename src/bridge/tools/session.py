@@ -20,8 +20,8 @@ PARAMS = {
     "hip": "start and start_gui: the .hip file to open.",
     "port": "attach: the port of the Houdini to talk to, from list. interrupt: the "
             "Houdini to interrupt, when not the attached one.",
-    "minimized": "start_gui: minimize the window when the plugin starts. capture draws "
-                 "in it all the same.",
+    "visible": "start_gui: show the window on the screen of the user. Only when the user asks "
+               "for a window: it takes the focus.",
     "reason": "start and start_gui: who starts it and what it is for, in one line. The user "
               "reads it in list, and sees why a Houdini runs.",
     "discard_changes": "stop: close a window with changes that are not saved.",
@@ -31,7 +31,7 @@ PARAMS = {
 
 
 def tool(action: str = "status", hip: str = None, port: int = None,
-         version: str = None, minimized: bool = False, reason: str = None,
+         version: str = None, visible: bool = False, reason: str = None,
          discard_changes: bool = False) -> str:
     """Report the Houdini sessions, choose one, or start, stop or interrupt one.
 
@@ -80,13 +80,14 @@ def tool(action: str = "status", hip: str = None, port: int = None,
                       "21.0.829"; without it, the version of the Houdini window
                       that runs. A Houdini that already runs is not touched, so
                       this is the safe way to test while a person works.
-        "start_gui" — start Houdini with its window and wait for the plugin to
-                      answer, up to 4 minutes. It opens the .hip file at `hip`
-                      when you give one, it stays open when the bridge stops,
-                      and the bridge attaches to it. `version` as for "start".
-                      With `minimized`, the window minimizes itself and covers
-                      no window of the user, and capture still draws in it:
-                      the safe place for viewport tests while a person works.
+        "start_gui" — start a Houdini with a real viewport, load `hip` in it
+                      when you give one, and attach to it. `version` as for
+                      "start". The user does not see it: on Windows it runs
+                      on a hidden desktop, with the GPU, and ends with the
+                      bridge. Use it for several captures or viewport tests;
+                      one playblast needs no start, see capture. `visible`
+                      shows the window on the screen of the user and leaves
+                      it open: only when the user asks for a window.
         "stop"      — close the attached window when this bridge started it,
                       else stop the headless Houdini that this bridge started.
                       Do it as soon as the work ends: an open window holds
@@ -110,9 +111,9 @@ def tool(action: str = "status", hip: str = None, port: int = None,
         raise HoudiniError(f"action '{action}' needs reason: who starts this Houdini and what "
                            f"it is for. The user reads it in the session list.")
     if action == "start":
-        done = _start(hip, version, reason)
+        done = _load(hip, lambda: start_headless(version, reason) + _open_windows())
     elif action == "start_gui":
-        done = start_gui(hip, version, minimized, reason)
+        done = _load(hip, lambda: start_gui(version, visible, reason))
     elif action == "attach":
         if not port:
             raise HoudiniError("action 'attach' needs a port. Call action='list' to see "
@@ -148,19 +149,22 @@ def tool(action: str = "status", hip: str = None, port: int = None,
     return json.dumps(report, separators=(",", ":"), default=str)
 
 
-def _start(hip, version, reason):
-    """Start a headless Houdini, and load `hip` in it when given."""
+def _load(hip, start):
+    """Start a Houdini, and load `hip` in it when given. Not as an argument of
+    the program: a load warning would then be a dialog."""
     if hip and not os.path.isfile(hip):
         raise HoudiniError(f"There is no file at {hip}.")
-    done = start_headless(version, reason) + _open_windows()
+    done = start()
     if not hip:
         return done
     try:
         # A large scene takes minutes to load.
-        call("scene_file", {"mode": "load", "path": hip}, timeout=900, label="the load of hip")
+        loaded = call("scene_file", {"mode": "load", "path": hip, "discard_changes": True},
+                      timeout=900, label="the load of hip")
     except HoudiniError as error:
         return f"{done} The load of {hip} reported: {error}"
-    return f"{done} It loaded {hip}."
+    warnings = loaded.get("load_warnings")
+    return f"{done} It loaded {hip}." + (f" Load warnings: {warnings}" if warnings else "")
 
 
 def _open_windows():

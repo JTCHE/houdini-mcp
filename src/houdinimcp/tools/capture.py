@@ -10,7 +10,7 @@ import hou
 
 from . import unknown_mode
 from ..server import user_update_mode
-from ..handlers import network_view, offscreen, pixels, sheets, viewport
+from ..handlers import hidden_viewer, network_view, offscreen, pixels, sheets, viewport
 from ..rules import playblasts
 
 MUTATES = True  # a capture moves the flags and the frame, and puts them back after
@@ -72,10 +72,16 @@ def run(mode="viewport", node=None, output=None, camera=None, direction=None,
                             resolution=resolution, **shared)
     if mode == "camera" and not camera:
         raise ValueError("mode 'camera' needs the path of a camera node.")
+    if film and hidden_viewer.needed():
+        changed = {name: value for name, value in given.items() if value != _defaults()[name]}
+        changed["output"] = os.path.abspath(output)
+        if not (frames or frame_range):
+            changed["frame_range"] = list(hou.playbar.frameRange())
+        return hidden_viewer.capture(changed)
     if film and not hou.isUIAvailable():
-        raise ValueError("A movie of the viewport needs a Houdini with a window: an OpenGL ROP "
-                         "draws no fire. Save the scene, call session with action='start_gui', "
-                         "minimized=true and hip, then make this call again.")
+        raise ValueError("A movie of the viewport needs a Houdini with a window. Save the "
+                         "scene, call session with action='start_gui' and hip, then make "
+                         "this call again.")
     if not hou.isUIAvailable():
         # No window, so no viewport. An OpenGL ROP draws without one, and the
         # arguments mean the same thing, so the caller writes the same call.
@@ -113,13 +119,18 @@ def run(mode="viewport", node=None, output=None, camera=None, direction=None,
         force_update=force_update), settle, force_update)
 
 
+def _defaults():
+    return {name: parameter.default
+            for name, parameter in inspect.signature(run).parameters.items()}
+
+
 def _refuse_unread(mode, given, film):
     """Raise for each argument that differs from its default and that `mode`
     does not read."""
-    defaults = {name: parameter.default
-                for name, parameter in inspect.signature(run).parameters.items()}
+    defaults = _defaults()
     reads = READS[mode] | {"mode", "output"} | ({"fps"} if film else set())
-    window = mode in ("viewport", "quad", "camera", "flipbook") and not hou.isUIAvailable()
+    window = mode in ("viewport", "quad", "camera", "flipbook") and not hou.isUIAvailable() \
+        and not film
     if window:
         reads = reads - NO_WINDOW
     unread = sorted(name for name, default in defaults.items()

@@ -46,8 +46,8 @@ def saved_hip(allow_unsaved):
                          "'save', when the user agrees), or render in the session.")
     if not hou.isUIAvailable():
         # hython reports unsaved changes after every load and save.
-        return hip, f"The separate hython reads {hip} as it is on disk."
-    return hip, (f"This session has changes that are not saved. The separate hython reads "
+        return hip, f"The separate Houdini reads {hip} as it is on disk."
+    return hip, (f"This session has changes that are not saved. The separate Houdini reads "
                  f"{hip} as it is on disk, without them.")
 
 

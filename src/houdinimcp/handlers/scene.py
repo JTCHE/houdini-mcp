@@ -197,11 +197,17 @@ def load_scene(file_path, discard_changes=False):
                          f"are not saved. Save them first (mode 'save_next_version'), or give "
                          f"discard_changes=true when they are yours and not needed.")
     # The save prompt of Houdini cancels the load, and the call returns as if it loaded.
-    hou.hipFile.load(file_path, suppress_save_prompt=True)
+    warnings = None
+    try:
+        hou.hipFile.load(file_path, suppress_save_prompt=True)
+    except hou.LoadWarning as warning:
+        # The scene is open. Houdini raises this for a missing asset, for example.
+        warnings = warning.instanceMessage()
     _remember()
     if _key(hou.hipFile.path()) != _key(file_path):
         raise RuntimeError(f"Houdini did not load {file_path}: {hou.hipFile.path()} is open.")
-    return {"loaded": True, "file": hou.hipFile.name()}
+    return {"loaded": True, "file": hou.hipFile.name(),
+            **({"load_warnings": warnings} if warnings else {})}
 
 
 def set_frame(frame):

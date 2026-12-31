@@ -17,8 +17,8 @@ STARTED_IN = os.getcwd()
 
 
 def _owner():
-    """Who started this Houdini, and why. Only a bridge sets MINIMIZED."""
-    if hou.isUIAvailable() and protocol.MINIMIZED not in os.environ:
+    """Who started this Houdini, and why. The user sets no WINDOW."""
+    if hou.isUIAvailable() and protocol.WINDOW not in os.environ:
         return {"owner": protocol.USER}
     return {"owner": f"an agent in {STARTED_IN}",
             "reason": os.environ.get(protocol.REASON) or "not given"}
@@ -36,6 +36,7 @@ def identity() -> dict:
         # The bridge compares it with its own, to find a plugin copy that is old.
         "build": protocol.build(),
         **_owner(),
+        **({"hidden": True} if os.environ.get(protocol.WINDOW) == protocol.HIDDEN else {}),
         **({"update_mode": "manual"} if _manual() else {}),
     }
 

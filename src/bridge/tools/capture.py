@@ -78,6 +78,8 @@ PARAMS = {
 MAX_INLINE_BYTES = 1_500_000
 # The longest that one frame of a heavy volume takes to load and to draw.
 FLIPBOOK_FRAME_SECONDS = 30
+# A hidden Houdini starts and loads the scene before the first frame.
+FLIPBOOK_START_SECONDS = 900
 
 
 def tool(mode: str = "viewport", node: str = None, output: str = None,
@@ -107,7 +109,7 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
     that viewer as it is: renderer, camera and 2D pan and zoom. Any argument
     that changes the view (node, camera, direction, shading, renderer, frame,
     the aim and orbit arguments, quad) draws in a private floating viewer that
-    starts from the view of the user and closes after. In a minimized Houdini
+    starts from the view of the user and closes after. In a minimized window
     the private viewer draws every picture. Flags and the playbar go back
     after. Nothing here changes the scene for good.
 
@@ -123,8 +125,12 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
                      path of the files, not a picture. With an `output` that
                      ends in .mp4 it is a playblast: one movie at `fps`,
                      through `camera`, smooth shaded, with no guides, and with
-                     fire and smoke as the viewport shows them. It needs a
-                     Houdini with a window, which can be minimized.
+                     fire and smoke as the viewport shows them. Save the
+                     scene first: a hidden Houdini loads the file from disk,
+                     draws the movie with its own viewport and closes, so
+                     the call works from any session and nothing shows on
+                     the screen. For many movies of a heavy scene, a session
+                     with action='start_gui' loads it once.
         "sheet"    — `node` at many frames on one picture, a tile for each
                      frame with its number, all from one camera that does not
                      move. Frames: `frames`, or `count` frames from `start`
@@ -153,9 +159,11 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
         "sheet" with one frame and `color_by`, with `contour`, `slab` or
         `vectors`.
 
-    A Houdini with no window has no viewport, and there an OpenGL ROP draws the
-    same picture from the same arguments over a grey background. It runs in a
-    new hython, so the scene gets no camera and no ROP.
+    A Houdini with no window has no viewport, and there an OpenGL ROP draws
+    the picture from the same arguments over a grey background, in other
+    colours than the viewport: fire clips to yellow. It runs in a new hython, so
+    the scene gets no camera and no ROP. To judge a look, use a flipbook to an
+    .mp4, or a session with action='start_gui'.
 
     Aim the view with `frame` and `fill`, with `target`, `look_from` and
     `radius`, with `direction`, with `azimuth` and `elevation`, or with
@@ -187,7 +195,7 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
                               "azimuths": azimuths, "bounds": bounds, "paths": paths,
                               "force_update": force_update},
                   timeout=300.0 + (settle or 0) * 1.5 * _count(frames)
-                  + (FLIPBOOK_FRAME_SECONDS * _count(frames or _span(frame_range))
+                  + (FLIPBOOK_START_SECONDS + FLIPBOOK_FRAME_SECONDS * _count(frames or _span(frame_range))
                      if mode == "flipbook" else 0))
 
     contents = []

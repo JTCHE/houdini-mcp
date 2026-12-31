@@ -19,9 +19,12 @@ import time
 # A fixed number is not safe: Windows reserves blocks of ports for Hyper-V and
 # WSL, and a bind in such a block fails with WinError 10013.
 FORCED_PORT = int(os.environ["HOUDINIMCP_PORT"]) if os.environ.get("HOUDINIMCP_PORT") else None
-# Set to "1" for a Houdini window that minimizes itself when the plugin starts:
-# an agent window that does not cover the windows of the user.
-MINIMIZED = "HOUDINIMCP_MINIMIZED"
+# How a Houdini window that the bridge or the plugin starts shows itself. A
+# window that the user starts does not have it.
+WINDOW = "HOUDINIMCP_WINDOW"
+HIDDEN = "hidden"
+MINIMIZED = "minimized"
+VISIBLE = "visible"
 # What a Houdini that the bridge starts is for. Session lists show it.
 REASON = "HOUDINIMCP_REASON"
 USER = "the user"

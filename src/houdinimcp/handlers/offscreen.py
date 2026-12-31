@@ -270,7 +270,9 @@ def capture(node_path=None, output=None, frames=None, resolution=None,
 
     report = {"filepath": written[0], "frames": wanted, "offscreen": True,
               "note": "An OpenGL ROP in a new hython drew the picture over a grey "
-                      "background. The scene is not changed."}
+                      "background. The scene is not changed. Its colours are not those of "
+                      "the viewport: fire clips to yellow. For the real viewport, use mode "
+                      "'flipbook' with an .mp4 output, or session action='start_gui'."}
     if len(written) > 1:
         report["images"] = [{"frame": frame, "filepath": path}
                             for frame, path in zip(wanted, written)]

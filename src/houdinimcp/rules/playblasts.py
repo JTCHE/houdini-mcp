@@ -2,8 +2,8 @@
 
 A soft rule: it never refuses. The result of the call that wrote the cache asks
 for the movie, and so does each save, until a movie of the viewport shows the
-cache or a written reason closes it. A headless session writes the cache and
-another Houdini with a window draws it, so the movies go in a shared file.
+cache or a written reason closes it. Another Houdini draws the movie, so the
+movies go in a shared file.
 """
 import json
 import os
@@ -105,11 +105,9 @@ def _request(keys):
     camera = cameras[0] if len(cameras) == 1 else "<the shot camera>"
     first = min(entry["frames"][0] for entry in entries)
     last = max(entry["frames"][1] for entry in entries)
-    place = "" if hou.isUIAvailable() else (
-        "save the scene, open it with session action='start_gui' and minimized=true, then ")
     listed = "; ".join(f"{entry['node']} ({entry['file']})" for entry in entries)
     return (f"No playblast shows this cache version yet: {listed}. The user wants one with most "
-            f"caches: {place}capture mode='flipbook', camera='{camera}', "
+            f"caches: save the scene, then capture mode='flipbook', camera='{camera}', "
             f"frame_range=[{first:g}, {last:g}], output='<name>.mp4'. A collider or a small "
             f"helper needs none: give the reason as override_reason in cook or in "
             f"scene_file mode 'save'.")
