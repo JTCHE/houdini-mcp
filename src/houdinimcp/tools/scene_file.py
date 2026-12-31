@@ -3,6 +3,7 @@ import hou
 
 from . import unknown_mode
 from ..handlers import scene
+from ..rules import saved_networks
 
 MODES = ("info", "save", "save_next_version", "load", "undo", "redo", "merge", "list_file")
 
@@ -12,7 +13,7 @@ def MUTATES(params):
     return params.get("mode") in ("save", "save_next_version", "load", "merge")
 
 
-def run(mode="info", path=None, count=1, nodes=None):
+def run(mode="info", path=None, count=1, nodes=None, override_reason=None):
     if mode == "info":
         report = {**scene.get_scene_info(),
                   "unsaved_changes": hou.hipFile.hasUnsavedChanges()}
@@ -21,9 +22,11 @@ def run(mode="info", path=None, count=1, nodes=None):
             report["changed_on_disk"] = changed
         return report
     if mode == "save":
-        return scene.save_scene(path)
+        with saved_networks.because(override_reason):
+            return scene.save_scene(path)
     if mode == "save_next_version":
-        return scene.save_next_version(path)
+        with saved_networks.because(override_reason):
+            return scene.save_next_version(path)
     if mode == "load":
         if not path:
             raise ValueError("mode 'load' needs the path of a .hip file.")

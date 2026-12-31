@@ -18,11 +18,14 @@ PARAMS = {
     "nodes": "merge: the node paths to bring from the other file. list_file: the "
              "networks to list.",
     "count": "undo and redo: how many steps.",
+    "override_reason": "save, save_next_version: save although networks that you changed "
+                       "have faults. The reason goes to a log for the user; tell it to "
+                       "the user as well.",
 }
 
 
 def tool(mode: str = "info", path: str = None, count: int = 1,
-         nodes: List[str] = None) -> str:
+         nodes: List[str] = None, override_reason: str = None) -> str:
     """Read, save or load the scene file, or step its undo history.
 
     Use "save" before a change that is hard to undo, and use "info" to learn
@@ -35,7 +38,9 @@ def tool(mode: str = "info", path: str = None, count: int = 1,
                  last load or save of this session.
         "save" — save to `path`, or over the open file when `path` is empty.
                  A save over an open file that another process changed is
-                 refused.
+                 refused. A save is also refused while a network that you
+                 changed has layout faults or no OUT_ Output node: the
+                 error lists them.
         "save_next_version" — save as the version after the highest one in
                  the folder now (the last number in the file name: v012 ->
                  v013). It never writes over a file. Use it to save versions:
@@ -58,4 +63,5 @@ def tool(mode: str = "info", path: str = None, count: int = 1,
     Returns JSON.
     """
     return call_json("scene_file", {"mode": mode, "path": path, "count": count,
-                                    "nodes": nodes}, timeout=900.0)
+                                    "nodes": nodes,
+                                    "override_reason": override_reason}, timeout=900.0)

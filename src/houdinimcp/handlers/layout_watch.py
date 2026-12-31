@@ -10,6 +10,7 @@ before go to the front of the result.
 import hou
 
 from . import boxes, layout
+from ..rules import saved_networks
 
 
 def _parent(item, *rest, **named):
@@ -81,7 +82,9 @@ class Watch:
     def _note(self, network):
         if network is None or network.path() in self.networks or not network.isEditable():
             return
-        self.networks[network.path()] = (network, _state(network), set(layout.problems(network)))
+        faults = set(layout.problems(network))
+        self.networks[network.path()] = (network, _state(network), faults)
+        saved_networks.touch(network.path(), faults)
 
     def finish(self, result):
         """The result, with the layout faults that the write caused first."""

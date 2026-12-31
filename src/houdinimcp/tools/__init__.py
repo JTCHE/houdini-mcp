@@ -14,6 +14,7 @@ import pkgutil
 import hou
 
 from ..handlers import changes, layout_watch
+from ..rules import guard, live_simulation
 
 MODULES = sorted(module.name for module in pkgutil.iter_modules(__path__))
 
@@ -27,13 +28,36 @@ def module_of(command: str):
 
 
 def dispatch(command: str, params: dict, label: str = None):
+    """Run one tool under the rules of the user (see rules/). A call that breaks
+    one changes nothing: what it did before the refusal is undone."""
+    problem = live_simulation.tool_problem(command, params)
+    if problem:
+        raise guard.RuleBroken(problem)
+    label = label or f"MCP: {command}"
+    steps = len(hou.undos.undoLabels())
+    with guard.Guard() as held:
+        try:
+            result = _run(command, params, label)
+        except Exception:
+            if not held.refusals:
+                raise
+    if held.refusals:
+        # In the open group of a batch, the batch undoes its own steps.
+        labels = hou.undos.undoLabels()
+        if len(labels) > steps and labels[0] == label:
+            hou.undos.performUndo()
+        raise guard.RuleBroken(" ".join(held.refusals))
+    return result
+
+
+def _run(command, params, label):
     """Run one tool. Wraps a mutating tool in one undo group, named `label`,
     and puts the layout faults that it caused first in its result."""
     module = module_of(command)
     mutates = getattr(module, "MUTATES", False)
     if mutates(params) if callable(mutates) else mutates:
         try:
-            with hou.undos.group(label or f"MCP: {command}"):
+            with hou.undos.group(label):
                 with layout_watch.Watch() as watch:
                     result = module.run(**params)
                 if inspect.isgenerator(result):

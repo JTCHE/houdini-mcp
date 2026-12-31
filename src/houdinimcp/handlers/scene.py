@@ -6,6 +6,8 @@ import traceback
 
 import hou
 
+from ..rules import saved_networks
+
 
 def get_asset_lib_status():
     """Checks if the user toggled asset library usage in hou.session."""
@@ -75,6 +77,8 @@ def _remember(event_type=None):
     name = hou.hipFile.name()
     if os.path.isfile(name):
         _SEEN[_key(name)] = os.path.getmtime(name)
+    # A load or a save starts a new count of the networks that calls change.
+    saved_networks.clear()
 
 
 def _watch():
