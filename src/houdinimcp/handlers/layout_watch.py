@@ -109,7 +109,7 @@ class Watch:
                     if line:
                         placed.append(line)
             touched = [item for item in new | changed if not isinstance(item, hou.NetworkBox)]
-            found = [fault for fault in layout.problems(network, touched)
+            found = [fault for fault in layout.problems(network, touched, finished=False)
                      if fault not in old_faults] if touched else []
             if found:
                 faults[path] = found

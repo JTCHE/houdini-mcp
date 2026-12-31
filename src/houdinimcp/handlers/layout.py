@@ -805,12 +805,13 @@ def overlaps(network, found=None):
     return pairs
 
 
-def problems(network, nodes=None):
+def problems(network, nodes=None, finished=True):
     """Layout faults: a node above its input, drawn boxes that overlap (names,
     comments and path text included), a wire that passes behind a node, a
     dot that feeds nothing, and a node that feeds nothing and is not an end
     (an OUT_ or Output node, a node with the display or render flag, a ROP).
-    With `nodes`, only the faults that involve one of them."""
+    With `nodes`, only the faults that involve one of them. A network that is
+    not `finished` can have ends that feed nothing yet."""
     faults = []
     children = list(network.children())
     dots = list(network.networkDots())
@@ -859,10 +860,10 @@ def problems(network, nodes=None):
         if cover is not None:
             faults.append(f"the sticky note {note.name()} covers {cover.name()}")
     for dot in dots:
-        if dot in mine and not dot.outputConnections():
+        if finished and dot in mine and not dot.outputConnections():
             faults.append(f"the dot {dot.name()} feeds nothing")
     for node in children:
-        if node in mine and node.outputConnectors() and not node.outputConnections() \
+        if finished and node in mine and node.outputConnectors() and not node.outputConnections() \
                 and not _terminal(node):
             faults.append(f"{node.name()} feeds nothing and is not an OUT_ or Output node")
         if node in mine and node.comment():

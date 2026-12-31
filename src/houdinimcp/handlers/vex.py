@@ -32,6 +32,8 @@ def size_note(code):
     """The house rule for VEX that a person reads: built-in nodes first, and a
     wrangle only when it is about ten lines or less. None when the code keeps
     to it."""
+    # The counter of a loop is i or j, as everywhere.
+    code = re.sub(r"\bfor\s*\(\s*int\s+[ij]\b", "for (int index", code)
     short = sorted(set(re.findall(r"\b(?:float|int|vector|vector2|vector4|string|matrix|"
                                   r"matrix3|dict)\s+([a-z])\b", code)) |
                    {f"@{name}" for name in re.findall(r"\b[fiuvps]@([a-z]\d?)\b", code)})
@@ -104,9 +106,6 @@ def write_snippet(node_path, code=None, code_file=None, replace=None, parm="snip
     target.set(code)
     report = {"path": node_path, "parm": target.name(), "characters": len(code),
               "source": code_file or ("replace" if replace else "code")}
-    # Houdini expands $ and backticks in the snippet text before VEX compiles
-    # it, and it reports nothing. A `$1` in a regular expression becomes an
-    # empty string and the node cooks a wrong result.
     expanded = parameters._expansion_warning(target, target.parmTemplate())
     if expanded:
         report["warning"] = expanded

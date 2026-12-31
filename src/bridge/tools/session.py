@@ -4,7 +4,7 @@ import os
 
 from mcp.types import ToolAnnotations
 
-from ..connection import (HoudiniError, attach, call, detach, installs, interrupt,
+from ..connection import (HoudiniError, attach, call, describe, detach, installs, interrupt,
                           live_sessions, start_gui, start_headless, start_hint, status,
                           stop_headless)
 from ..machine import gpu_memory
@@ -42,6 +42,10 @@ def tool(action: str = "status", hip: str = None, port: int = None,
     session, not a lost scene.
 
     Do not use it to read the scene: scene_overview does that.
+
+    When the user has the scene open in a window, build there: the user sees
+    the work, and it goes in the scene that is open. A headless session is for
+    a long cache, for a render, and for a file that no window has open.
 
     action:
         "status"    — the session that the bridge talks to now, the other
@@ -131,7 +135,7 @@ def _start(hip, version):
     """Start a headless Houdini, and load `hip` in it when given."""
     if hip and not os.path.isfile(hip):
         raise HoudiniError(f"There is no file at {hip}.")
-    done = start_headless(version)
+    done = start_headless(version) + _open_windows()
     if not hip:
         return done
     try:
@@ -140,6 +144,16 @@ def _start(hip, version):
     except HoudiniError as error:
         return f"{done} The load of {hip} reported: {error}"
     return f"{done} It loaded {hip}."
+
+
+def _open_windows():
+    """A reminder of the windows that the user has open, at the moment when an
+    agent starts to work somewhere else."""
+    windows = [describe(entry) for entry in live_sessions() if entry.get("ui")]
+    if not windows:
+        return ""
+    return (f" The user has a window open: {'; '.join(windows)}. Build in that scene there "
+            f"(action='attach'), and use this session for caches and for other files.")
 
 
 def _with_gpu_memory(sessions):

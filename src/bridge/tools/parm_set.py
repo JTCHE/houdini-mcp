@@ -135,7 +135,8 @@ def tool(mode: str = "value",
                             parameter keeps the value of the one before.
 
     Returns JSON with the value before, the value after, and a reason when the
-    write did not take.
+    write did not take. A write of `parameters` returns `applied_count`, and in
+    `changes` only the writes that failed or that need a look.
     """
     arguments = {"mode": mode, "items": items}
     arguments.update({key: given for key, given in (

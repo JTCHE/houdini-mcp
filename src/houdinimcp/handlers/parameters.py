@@ -566,6 +566,10 @@ def script_expression_notes(parm):
     return [(kind, f"{parm.path()}: {line}") for kind, line in _notes(parm)]
 
 
+# A number of the playbar: a text that names one wants the number.
+TIME_VARIABLE = re.compile(r"\$\{?(F\d*|FF|FPS|T|FSTART|FEND|RFSTART|RFEND|NFRAMES|TLENGTH)\}?")
+
+
 def _expansion_warning(parm, template, before=None):
     """Houdini expands $VAR and `backticks` in the text of a string parameter.
 
@@ -592,9 +596,13 @@ def _expansion_warning(parm, template, before=None):
     # file extension at the end.
     if re.search(r"\$(F\d*|HIP|JOB|OS)\b", written) and re.search(r"\.\w{2,5}$", written):
         return None
-    return (f"Houdini expanded variables in this text, so the value that the node uses is "
-            f"not the value that was written. Written: {written!r}. Used: {used!r}. "
-            f"Escape each dollar sign as \\$, or use another way to write it.")
+    found = [text for text in dict.fromkeys(re.findall(r"(?<!\\)\$\{?\w+\}?|`[^`]*`", written))
+             if not TIME_VARIABLE.fullmatch(text)]
+    if not found:
+        return None
+    values = ", ".join(f"{text[:60]} to {hou.text.expandString(text)[:60]!r}" for text in found[:5])
+    return (f"Houdini expands variables in this text before the node reads it: {values}. "
+            f"Escape a dollar sign as \\$ to keep it.")
 
 
 def _write_tuple(parm_tuple, values, follow_reference, check_state=True):
@@ -614,7 +622,21 @@ def set_parameter(node_path, parm_name, value, follow_reference=False,
                     allow_live_cache=allow_live_cache)
     if str(report.get("reason", "")).startswith("Parameter not found"):
         raise ValueError(report["reason"])
-    return {"path": node_path, **report}
+    return {"path": node_path, **_told(report)}
+
+
+def _notable(change):
+    """True when a write failed, or did more than the caller can expect."""
+    return not change["applied"] or any(
+        key in part for part in change.get("components") or [change]
+        for key in ("warnings", "reason", "replaced_expression", "wrote_to"))
+
+
+def _told(change):
+    """A report without the menu, which only a failed write needs."""
+    if change["applied"]:
+        change.pop("menu_tokens", None)
+    return change
 
 
 def set_parameters(node_path, parameters, follow_reference=False, allow_live_cache=False):
@@ -632,9 +654,11 @@ def set_parameters(node_path, parameters, follow_reference=False, allow_live_cac
             found = state_notes(parm, report)
             if found:
                 report["warnings"] = report.get("warnings", []) + found
+    # The caller sent the values, so a write that did what it says is a count.
     return {
         "path": node_path,
-        "changes": changes,
+        "applied_count": sum(bool(change["applied"]) for change in changes),
+        "changes": [_told(change) for change in changes if _notable(change)],
         "not_applied": [change["parm"] for change in changes if not change["applied"]],
     }
 

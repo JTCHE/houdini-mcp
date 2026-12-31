@@ -41,7 +41,9 @@ The loop: read the node page with docs, build with one batch, read its `check`
 (the cooked counts and the nodes with errors), then look with capture. A failed
 batch changes nothing, so fix the step it names and send the batch again.
 
-To work on a .hip file that is not open in a Houdini window, call session with
+Build in the window that the user has open when it holds the scene: the user
+watches the work there. Use a headless session for caches, and for a .hip file
+that is not open in a window: call session with
 action "start" and `hip`. It starts a headless Houdini and loads the file, and
 the session stays for every later call, so the tools here work on it. Do not
 write a hython script for it: each script loads the file again.

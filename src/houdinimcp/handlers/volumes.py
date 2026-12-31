@@ -53,21 +53,46 @@ def describe(prim, geo):
         "mean": prim.volumeAverage(),
         **_voxel_size(prim),
     }
+    if _is_vector(prim):
+        report["values"] = "the length of the vector"
     if isinstance(prim, hou.VDB):
         report["active_voxels"] = prim.activeVoxelCount()
         report["vdb_type"] = prim.vdbType()
     return report
 
 
+def _is_vector(prim):
+    return isinstance(prim, hou.VDB) and prim.dataType() == hou.vdbData.Vector3
+
+
+def _voxel_range(prim, box):
+    """The numbers of a VDB of any type. A vector gives its length."""
+    kind = prim.dataType()
+    if kind == hou.vdbData.Vector3:
+        # A tuple of hou.Vector3 takes 20 microseconds for each voxel to unpack.
+        alone, split = hou.Geometry(), hou.Geometry()
+        alone.merge(prim.geometry())
+        alone.deletePrims([one for one in alone.prims() if one.number() != prim.number()])
+        hou.sopNodeTypeCategory().nodeVerb("vdbvectorsplit").execute(split, [alone])
+        parts = [numpy.asarray(part.voxelRangeAsFloat(box)) for part in split.prims()
+                 if part.dataType() == hou.vdbData.Float]
+        return numpy.sqrt(sum(part * part for part in parts))
+    if kind == hou.vdbData.Int:
+        return prim.voxelRangeAsInt(box)
+    if kind == hou.vdbData.Boolean:
+        return prim.voxelRangeAsBool(box)
+    return prim.voxelRangeAsFloat(box)
+
+
 def read_voxels(prim):
-    """Every voxel of a volume or a VDB as one flat tuple, with its shape.
+    """Every voxel of a volume or a VDB as one flat sequence, with its shape.
 
     A VDB stores only the voxels that carry a value, so the shape is the box of
     the active region, not the resolution of the whole grid.
     """
     if isinstance(prim, hou.VDB):
         box = prim.activeVoxelBoundingBox()
-        values = prim.voxelRangeAsFloat(box)
+        values = _voxel_range(prim, box)
         # The box of a VDB is one wider than the array that comes back, so the
         # box is not the shape. `resolution()` is, when the count agrees.
         from_box = [int(box.maxvec()[axis] - box.minvec()[axis]) + 1 for axis in range(3)]

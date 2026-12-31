@@ -67,7 +67,7 @@ def cook_over(nodes, frames, force=True):
     not get it writes the same loop in `execute` again and again.
     """
     wanted = frame_list(frames, [hou.frame()])
-    per_frame = []
+    seconds, rows = [], []
     errors, warnings = [], []
     failed = {}
     with keep_frame():
@@ -82,27 +82,31 @@ def cook_over(nodes, frames, force=True):
                         "path": node.path(), "message": str(error).strip(),
                         "nodes_with_errors": failure(node), "frames": []})
                     record["frames"].append(frame)
-            entry = {"frame": frame, "seconds": round(time.time() - started, 3)}
+            seconds.append(round(time.time() - started, 3))
             # Counts and bounds at each frame answer most "does it move, does it
             # grow" questions without a script that cooks and prints.
-            geometry = [_shape(node) for node in nodes if node.path() not in failed]
-            if any(geometry):
-                entry["geometry"] = [shape for shape in geometry if shape]
-            per_frame.append(entry)
+            shapes = [_shape(node) for node in nodes if node.path() not in failed]
+            rows += [[frame, seconds[-1], *shape] for shape in shapes if shape] or [
+                [frame, seconds[-1]]]
             for node in nodes:
                 errors += [f"{node.path()}: {line}" for line in node.errors()]
                 warnings += [f"{node.path()}: {line}" for line in node.warnings()]
-    seconds = [entry["seconds"] for entry in per_frame]
-    slowest = max(per_frame, key=lambda entry: entry["seconds"])
+    slowest = max(range(len(seconds)), key=seconds.__getitem__)
+    columns = ["frame", "seconds", "path", "points", "prims", "bounds_min", "bounds_max"]
+    if len(nodes) == 1:
+        # The call names the only node, so no row repeats it.
+        columns.remove("path")
+        rows = [row[:2] + row[3:] for row in rows]
+    columns = columns[:max(map(len, rows))]
     return {
         "ok": not failed and not errors,
         "failed": list(failed.values()),
-        "frames": len(per_frame),
+        "frames": len(seconds),
         "total_seconds": round(sum(seconds), 3),
         "mean_seconds": round(sum(seconds) / len(seconds), 3),
-        "slowest_frame": slowest["frame"],
-        "slowest_seconds": slowest["seconds"],
-        "per_frame": per_frame,
+        "slowest_frame": wanted[slowest],
+        "slowest_seconds": seconds[slowest],
+        "per_frame": {"columns": columns, "rows": rows},
         # A cook error gives an empty result and no exception, so it belongs
         # in every answer that cooked something.
         "errors": sorted(set(errors)),
@@ -111,16 +115,15 @@ def cook_over(nodes, frames, force=True):
 
 
 def _shape(node):
-    """Point and primitive counts and the bounds of what a SOP cooked, or None."""
+    """[path, points, prims, low corner, high corner] of what a SOP cooked, or None."""
     geometry = node.geometry() if isinstance(node, hou.SopNode) else None
     if geometry is None:
         return None
     box = geometry.boundingBox()
-    return {"path": node.path(),
-            "points": geometry.intrinsicValue("pointcount"),
-            "prims": geometry.intrinsicValue("primitivecount"),
-            "bounds": [[round(value, 4) for value in box.minvec()],
-                       [round(value, 4) for value in box.maxvec()]] if box.isValid() else None}
+    corners = [[round(value, 3) for value in corner] for corner in
+               (box.minvec(), box.maxvec())] if box.isValid() else [None, None]
+    return [node.path(), geometry.intrinsicValue("pointcount"),
+            geometry.intrinsicValue("primitivecount"), *corners]
 
 
 def after_parm(edit, nodes):

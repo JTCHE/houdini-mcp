@@ -48,11 +48,9 @@ def create_node(node_type, parent_path="/obj", name=None, position=None, paramet
         written = parameters_handler.set_parameters(node.path(), parameters)
         # A clean write needs no report: the caller sent the value. Only a
         # write that failed or that carries a warning comes back.
-        notable = [change for change in written["changes"]
-                   if not change["applied"] or change.get("warnings") or change.get("reason")]
-        report["parameters_set"] = len(written["changes"]) - len(written["not_applied"])
-        if notable:
-            report["parameters"] = notable
+        report["parameters_set"] = written["applied_count"]
+        if written["changes"]:
+            report["parameters"] = written["changes"]
         if written["not_applied"]:
             report["not_applied"] = written["not_applied"]
     return report

@@ -71,8 +71,8 @@ def tool(paths: Union[str, List[str]], mode: str = "cook",
     false errors on the nodes inside a solver.
 
     Returns JSON: the seconds in total, for each frame, and the slowest frame,
-    with the errors and the warnings of every node. Each frame also gives the
-    point count, the primitive count and the bounds of each SOP: one call
+    with the errors and the warnings of every node. `per_frame` is a table with
+    the point count, the primitive count and the bounds of each SOP: one call
     checks that a result moves or grows over a range. `ok` is false when a
     node failed to cook, and `failed` then names each node upstream of it or
     inside it that holds an error, with the text: the node that broke is
