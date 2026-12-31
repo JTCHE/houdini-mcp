@@ -12,7 +12,7 @@ import hou
 
 from .. import protocol, watchdog
 from . import cache, parameters
-from ..rules import guard
+from ..rules import guard, processes
 
 LIMIT = 20_000
 # HScript commands that crash a Houdini with a window. gpumem reads the memory
@@ -277,7 +277,7 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
     watchdog.budget(timeout)
     writes = _Writes()
     try:
-        with writes, redirect_stdout(stdout_capture), redirect_stderr(stderr_capture):
+        with writes, processes.Hold(guard.refuse), redirect_stdout(stdout_capture), redirect_stderr(stderr_capture):
             exec(compile(code, name, "exec"), namespace)
     except watchdog.Stopped:
         stopped = watchdog.handled()

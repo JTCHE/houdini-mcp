@@ -4,13 +4,12 @@ Undo cannot take back a file or a long cook, so these calls are refused before
 they run. A refusal is also kept here: a script that catches the exception
 does not hide it, and the dispatch undoes what the call changed.
 """
-# ponytail: a process that a script starts, a PDG cook and a ROP that reads a
-# live simulation through LOPs are not held. Hold them when an agent uses them.
 import re
 
 import hou
 
-from . import cache_version, licence, live_simulation, saved_networks, shown_simulation
+from . import (licence, live_simulation, render_source, saved_networks, shown_simulation,
+               task_cook)
 
 
 class RuleBroken(Exception):
@@ -27,11 +26,13 @@ def _merge(guard, file_name, *rest, **named):
 
 
 def _press(guard, parm, *rest, **named):
-    return cache_version.problem(parm.node(), parm.name())
+    if parm.name() == "cookbutton" and isinstance(parm.node(), hou.OpNode):
+        return task_cook.problem(parm.node())
+    return render_source.problem(parm.node(), parm.name())
 
 
 def _render(guard, node, frame_range=(), *rest, **named):
-    return cache_version.problem(node, "execute", frame_range)
+    return render_source.problem(node, "execute", frame_range)
 
 
 def _cook(guard, node, force=False, frame_range=()):
@@ -44,6 +45,19 @@ def _geometry(guard, node, *rest, **named):
 
 def _geometry_at_frame(guard, node, frame, *rest, **named):
     return guard.live(node, frame)
+
+
+def _stage(guard, node, *rest, **named):
+    frame = named.get("frame")
+    return guard.live(node, hou.frame() if frame is None else frame)
+
+
+def _tasks(guard, node, *rest, **named):
+    return task_cook.problem(node, named.get("nodes") or ())
+
+
+def _output_tasks(guard, node, *rest, **named):
+    return task_cook.problem(node, outputs=True)
 
 
 def _play(guard):
@@ -67,6 +81,11 @@ DOORS = [(hou.hipFile, name, _save) for name in ("save", "saveAndBackup",
     (hou.OpNode, "cook", _cook),
     (hou.SopNode, "geometry", _geometry),
     (hou.SopNode, "geometryAtFrame", _geometry_at_frame),
+    (hou.LopNode, "stage", _stage),
+    (hou.TopNode, "cookWorkItems", _tasks),
+    (hou.TopNode, "executeGraph", _tasks),
+    (hou.TopNode, "cookOutputWorkItems", _output_tasks),
+    (hou.TopNode, "cookAllOutputWorkItems", _output_tasks),
     (hou.playbar, "play", _play),
     (hou.playbar, "reverse", _play),
     (hou, "hscript", _hscript),

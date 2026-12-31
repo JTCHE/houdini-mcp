@@ -7,13 +7,11 @@ save, so an old network of the user does not stop a save. The agent can save
 with a reason; the reason goes to a log that the user reads.
 """
 import json
-import os
-import time
 
 import hou
 
-from .. import protocol
 from ..handlers import layout
+from . import overrides
 
 # network path -> its layout faults before the first change since the last save
 _touched = {}
@@ -26,10 +24,6 @@ def touch(path, faults):
 
 def clear():
     _touched.clear()
-
-
-def log_file():
-    return os.path.join(protocol.data_dir(), "rule_overrides.jsonl")
 
 
 class because:
@@ -54,11 +48,7 @@ def problem(path):
     if not found:
         return None
     if _reason:
-        os.makedirs(protocol.data_dir(), exist_ok=True)
-        with open(log_file(), "a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"),
-                                     "scene": path, "reason": _reason[-1],
-                                     "faults": found}, ensure_ascii=False) + "\n")
+        overrides.write(scene=path, reason=_reason[-1], faults=found)
         return None
     return (f"The scene is not saved. Networks that you changed have faults: "
             f"{json.dumps(found, ensure_ascii=False)}. Fix them and save again. If a fault must "

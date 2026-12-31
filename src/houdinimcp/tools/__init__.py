@@ -14,7 +14,7 @@ import pkgutil
 import hou
 
 from ..handlers import changes, layout_watch
-from ..rules import guard, live_simulation, shown_simulation
+from ..rules import guard, live_simulation, render_source, shown_simulation
 
 MODULES = sorted(module.name for module in pkgutil.iter_modules(__path__))
 
@@ -30,12 +30,14 @@ def module_of(command: str):
 def dispatch(command: str, params: dict, label: str = None):
     """Run one tool under the rules of the user (see rules/). A call that breaks
     one changes nothing: what it did before the refusal is undone."""
-    problem = live_simulation.tool_problem(command, params)
+    problem = (live_simulation.tool_problem(command, params)
+               or render_source.tool_problem(command, params))
     if problem:
         raise guard.RuleBroken(problem)
     label = label or f"MCP: {command}"
     steps = len(hou.undos.undoLabels())
     shown = shown_simulation.Watch()
+    result = None
     with guard.Guard() as held:
         try:
             result = _run(command, params, label)
@@ -54,6 +56,9 @@ def dispatch(command: str, params: dict, label: str = None):
         labels = hou.undos.undoLabels()
         if len(labels) > steps and labels[0] == label:
             hou.undos.performUndo()
+        error = result.get("error") if isinstance(result, dict) else None
+        if error and guard.RuleBroken.__name__ not in str(error):
+            held.refusals.append(f"The call also failed by itself: {error}")
         raise guard.RuleBroken(" ".join(held.refusals))
     return result
 

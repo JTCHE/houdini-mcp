@@ -43,7 +43,7 @@ def problem_at(nodes, frame):
 
 
 def shown_nodes():
-    """The SOPs that the viewers in front cook. Empty when nothing cooks alone:
+    """The nodes that the viewers in front cook. Empty when nothing cooks alone:
     no window, or the manual update mode."""
     # The server imports the tools, and the tools import this module.
     from ..server import user_update_mode
@@ -57,8 +57,7 @@ def shown_nodes():
 
 
 def _displayed(network):
-    # ponytail: a LOP viewer is not read. Read it when the rules follow LOPs to SOPs.
-    if network.childTypeCategory() == hou.sopNodeTypeCategory():
+    if network.childTypeCategory() in (hou.sopNodeTypeCategory(), hou.lopNodeTypeCategory()):
         objects = [network]
     elif network.childTypeCategory() == hou.objNodeTypeCategory():
         objects = [child for child in network.children()

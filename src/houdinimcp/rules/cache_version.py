@@ -10,14 +10,19 @@ BUTTONS = cache.WRITE_BUTTONS + ("executebackground",)
 CACHE_PARMS = ("sopoutput", "file", "dopoutput", "lopoutput")
 
 
+def writes_cache(node):
+    # A USD render also has a lopoutput: the scene that it hands to husk.
+    if node.parm("outputimage"):
+        return False
+    return cache.is_cache(node) and cache._output_parm(node).name() in CACHE_PARMS
+
+
 def problem(node, button, frame_range=()):
     """Why `node` must not write now, or None."""
-    if button not in BUTTONS or not cache.is_cache(node):
+    if button not in BUTTONS or not writes_cache(node):
         return None
     output = cache._output_parm(node)
-    if output.name() not in CACHE_PARMS:
-        return None
-    frames = _frames(node, frame_range)
+    frames = frames_of(node, frame_range)
     written = []
     for frame in frames:
         path = output.evalAtFrame(frame)
@@ -31,7 +36,8 @@ def problem(node, button, frame_range=()):
             f"writes only the missing frames.")
 
 
-def _frames(node, frame_range):
+def frames_of(node, frame_range=()):
+    """The frames that `node` writes, for this range or its own."""
     if len(frame_range) > 1:
         step = frame_range[2] if len(frame_range) > 2 else 1
         return _range(frame_range[0], frame_range[1], step)

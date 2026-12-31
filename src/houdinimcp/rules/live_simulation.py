@@ -6,8 +6,13 @@ test of the source and of the price of a frame needs them.
 import hou
 
 from ..handlers import dops, timing
+from . import cache_version
 
 FREE_FRAMES = 24
+
+PATHS = (hou.stringParmType.NodeReference, hou.stringParmType.NodeReferenceList)
+# LOP assets that hold a SOP network of the user.
+EDITABLE = {"sopcreate": "sopnet/create", "sopmodify": "modify/modify"}
 
 # A simulation inside an asset is found once for each node type.
 _solver_types = {}
@@ -36,15 +41,50 @@ def live_solver(node):
     queue = [node]
     seen = {node.path()}
     for one in queue:
-        if _reads_from_disk(one):
+        if _reads_from_disk(one) or (one is not node and _writes_first(one)):
             continue
         if is_solver(one) and not _bypassed(one):
             return one
-        for source in list(one.inputs()) + list(one.references(include_children=False)):
+        for source in list(one.inputs()) + _named(one) + _inside(one):
             if source is not None and source.path() not in seen:
                 seen.add(source.path())
                 queue.append(source)
     return None
+
+
+def _writes_first(node):
+    """A ROP before another one: it writes its cache, then the next one runs."""
+    return isinstance(node, hou.RopNode) and cache_version.writes_cache(node)
+
+
+def _named(node):
+    """The nodes that the path parameters of `node` name. A channel reference
+    reads a number and cooks nothing."""
+    if not node.references(include_children=False):
+        return []
+    found = []
+    for parm in node.parms():
+        template = parm.parmTemplate()
+        if (template.type() != hou.parmTemplateType.String or not parm.rawValue()
+                or template.stringType() not in PATHS or parm.name().startswith("exclude")):
+            continue
+        if template.stringType() == hou.stringParmType.NodeReference:
+            found.append(node.node(parm.evalAsString()))
+        else:
+            # A list names what a renderer or an import may draw.
+            found += [one for one in parm.evalAsNodes()
+                      if not isinstance(one, hou.ObjNode) or one.isObjectDisplayed()
+                      or parm.name().startswith("force")]
+    return found
+
+
+def _inside(node):
+    """The SOP that a network gives to the node that reads it."""
+    network = node.node(EDITABLE.get(node.type().nameComponents()[2], "."))
+    if (network is None or network.isLockedHDA()
+            or network.childTypeCategory() != hou.sopNodeTypeCategory()):
+        return []
+    return [network.displayNode()]
 
 
 def is_solver(node):
