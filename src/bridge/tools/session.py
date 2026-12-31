@@ -4,8 +4,8 @@ import os
 
 from mcp.types import ToolAnnotations
 
-from ..connection import (HoudiniError, attach, call, describe, detach, installs, interrupt,
-                          live_sessions, of_the_user, start_gui, start_headless, start_hint,
+from ..connection import (HoudiniError, attach, call, describe, detach, forget_name, installs,
+                          interrupt, live_sessions, of_the_user, start_gui, start_headless, start_hint,
                           status, stop_headless, stop_window)
 from ..machine import gpu_memory
 
@@ -60,7 +60,10 @@ def tool(action: str = "status", hip: str = None, port: int = None,
                       answers, the GPU memory it holds, who started it and
                       why; and the Houdini versions installed.
         "attach"    — send every later command to the Houdini on `port`. Use it
-                      when "list" shows more than one.
+                      when "list" shows more than one, and before you change
+                      anything in a window of the user: without it the bridge
+                      reads there and refuses every write. A start or an attach
+                      that fails also leaves you with no attached session.
         "detach"    — forget the attached port and let the bridge choose again.
         "interrupt" — stop the call that runs now in the attached Houdini, or
                       in the one on `port`: a script past its budget, a loop
@@ -101,6 +104,8 @@ def tool(action: str = "status", hip: str = None, port: int = None,
     # The action runs before anything reads the connection: the connection is
     # what these actions repair, so a broken one must not block them.
     done = None
+    if action in ("start", "start_gui", "attach"):
+        forget_name()
     if action in ("start", "start_gui") and not (reason or "").strip():
         raise HoudiniError(f"action '{action}' needs reason: who starts this Houdini and what "
                            f"it is for. The user reads it in the session list.")
@@ -110,7 +115,8 @@ def tool(action: str = "status", hip: str = None, port: int = None,
         done = start_gui(hip, version, minimized, reason)
     elif action == "attach":
         if not port:
-            return "action 'attach' needs a port. Call action='list' to see the ports."
+            raise HoudiniError("action 'attach' needs a port. Call action='list' to see "
+                               "the ports.")
         done = attach(port)
     elif action == "detach":
         done = detach()

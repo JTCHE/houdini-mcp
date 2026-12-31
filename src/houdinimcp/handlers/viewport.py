@@ -351,7 +351,7 @@ def set_direction(port, direction):
 
 
 def write_image(viewer, port, output=None, resolution=None, frames=None, settle=None,
-                shape=None, camera=None, beauty=False):
+                shape=None, camera=None):
     """Write the viewport to a file, and confirm that the file is new.
 
     hou.GeometryViewport has no image export in 21.0 or 22.0, so this is a
@@ -368,8 +368,6 @@ def write_image(viewer, port, output=None, resolution=None, frames=None, settle=
     `camera` is the camera that the picture must look through. A renderer
     switch can drop it a moment after it was set, and then the picture shows
     the free view, so the link is read again just before the grab.
-
-    `beauty` leaves out the guides, the handles and the grid.
     """
     import time
     started = time.monotonic()
@@ -393,8 +391,6 @@ def write_image(viewer, port, output=None, resolution=None, frames=None, settle=
     settings.frameRange((start, end))
     settings.output(output)
     settings.outputToMPlay(False)
-    if beauty:
-        settings.beautyPassOnly(True)
     # A size of another shape than the view stretches the picture. `shape` is
     # the (width, height) of what is drawn: a camera's resx and resy, or the
     # viewport. The width decides and the height keeps that shape. With no
@@ -511,6 +507,24 @@ def is_movie(output):
     return str(output or "").lower().endswith(".mp4")
 
 
+# The guides that draw geometry of the scene.
+GEOMETRY_GUIDES = ("CurrentGeometry", "DisplayNodes", "TemplateGeometry")
+
+
+def _hide_overlays(port):
+    """Hide the guides, the selection and the menus of a private viewport. Not
+    with beautyPassOnly of the flipbook: it gives another colour to each pixel
+    that a volume covers, and shows the overlays there."""
+    settings = port.settings()
+    for name, guide in vars(hou.viewportGuide).items():
+        if isinstance(guide, hou.EnumValue) and name not in GEOMETRY_GUIDES:
+            settings.enableGuide(guide, False)
+    settings.showsName(False)
+    settings.showsCameraName(False)
+    settings.showsBadges(False)
+    settings.showsStateStatus(False)
+
+
 def _movie(movie_path, pattern, span, fps):
     """Encode the frames of a flipbook. `filepath` is the middle frame, to look at."""
     from . import movie, timing
@@ -564,6 +578,7 @@ def _draw(viewer, port, mode, node, output, camera, direction, shading, renderer
                                else list(hou.playbar.frameRange()))
         film = output if is_movie(output) else None
         if film:
+            _hide_overlays(port)
             output = os.path.join(new_file("mcp_flipbook", ""), "frame.$F4.jpg")
         if not output:
             output = new_file("mcp_flipbook", ".$F4.jpg")
@@ -576,14 +591,13 @@ def _draw(viewer, port, mode, node, output, camera, direction, shading, renderer
                     hou.setFrame(number)
                     shot = yield from write_image(
                         viewer, port, hou.text.expandStringAtFrame(output, number),
-                        resolution, settle=settle, shape=shape, camera=camera,
-                        beauty=bool(film))
+                        resolution, settle=settle, shape=shape, camera=camera)
                     images.append({"frame": number, **shot})
             report = {"images": images, "filepath": output}
         else:
             report = yield from write_image(viewer, port, output, resolution,
                                             frames=(float(span[0]), float(span[-1])),
-                                            shape=shape, camera=camera, beauty=bool(film))
+                                            shape=shape, camera=camera)
         if film:
             report = yield from _movie(film, output, span, fps)
     elif mode == "quad":

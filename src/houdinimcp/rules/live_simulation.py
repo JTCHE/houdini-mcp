@@ -92,7 +92,7 @@ def is_solver(node):
         return False
     name = node.type().name()
     if name not in _solver_types:
-        _solver_types[name] = "solver" in node.type().nameComponents()[2] or any(
+        _solver_types[name] = "solver" in node.type().nameComponents()[2].lower() or any(
             one.childTypeCategory() == hou.dopNodeTypeCategory()
             for one in [node] + (list(node.allSubChildren()) if node.isLockedHDA() else []))
     return _solver_types[name]

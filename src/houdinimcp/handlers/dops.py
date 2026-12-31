@@ -164,9 +164,10 @@ def _press(node):
         if not target:
             continue
         try:
-            for name in ("resimulate", "resetsimulation"):
+            for name in ("resimulate", "resetsimulation", "reset"):
                 button = target.parm(name)
-                if button:
+                # Other nodes have a `reset` that throws away settings.
+                if button and (name != "reset" or _resets_solver(target, button)):
                     button.pressButton()
                     pressed.append(f"{target_path}/{name}")
         except hou.ObjectWasDeleted:
@@ -178,10 +179,16 @@ def _press(node):
     return pressed
 
 
+def _resets_solver(node, button):
+    """Axiom and Paradigm name the reset of their solver `reset`."""
+    return button.parmTemplate().type() == hou.parmTemplateType.Button and \
+        "solver" in node.type().nameComponents()[2].lower()
+
+
 def _start_frame(node):
     """The frame where the simulation of the node begins."""
     for candidate in [node] + list(node.allSubChildren()):
-        parm = candidate.parm("startframe")
+        parm = candidate.parm("startframe") or candidate.parm("startFrame")
         if parm is not None:
             return parm.eval()
     return hou.playbar.playbackRange()[0]

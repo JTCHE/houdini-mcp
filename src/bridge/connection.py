@@ -18,6 +18,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from houdinimcp import protocol
 
+from .writes import writes
+
 logger = logging.getLogger("HoudiniMCP.bridge")
 
 HEADLESS_DISABLED = os.getenv("HOUDINIMCP_NO_HEADLESS", "").strip() in ("1", "true", "yes")
@@ -32,6 +34,9 @@ _windows = {}
 # The port the caller chose with session action='attach'. Without one the bridge
 # picks, and it refuses to pick when the choice is not obvious.
 _attached_port = None
+# The port that the caller named, or that a start gave. The bridge can also
+# choose a port by itself: that is enough to read, not to write.
+_named_port = None
 _last_session = None
 # Said once in the next result: the bridge changed the session on its own.
 _notice = None
@@ -523,7 +528,7 @@ def headless_is_ours() -> bool:
 
 def attach(port: int) -> dict:
     """Send every command from now on to the Houdini on this port."""
-    global _attached_port
+    global _attached_port, _named_port
     if _connection is not None and _connection.running and _connection.port != port:
         raise HoudiniError(_connection.busy_message())
     if not port_is_listening(port):
@@ -532,8 +537,28 @@ def attach(port: int) -> dict:
     if _connection is not None and _connection.port != port:
         _connection.disconnect()
         _connection.port = port
-    _attached_port = port
+    _attached_port = _named_port = port
     return {"attached_port": port}
+
+
+def forget_name() -> None:
+    """A start or an attach begins. Until it succeeds, the caller has named no
+    session: the next call was meant for the new one."""
+    global _named_port
+    _named_port = None
+
+
+def _hold_write(port: int, command: str, params: dict) -> None:
+    """Refuse a write in a window of the user that the caller did not name."""
+    if port == _named_port or not writes(command, params):
+        return
+    entry = next((entry for entry in protocol.sessions() if entry["port"] == port), {})
+    if entry.get("ui") and of_the_user(entry):
+        raise HoudiniError(
+            f"'{command}' did not run. This session is attached to no Houdini by name, and "
+            f"the only choice is the window of the user: {describe(entry)}. To work there, "
+            f"call session with action='attach' and port={port}, then call again. For another "
+            f"Houdini, call session with action='start'.")
 
 
 def connection(auto_start: bool = True) -> Connection:
@@ -665,6 +690,7 @@ def _post_escape(pid: int) -> int:
 def detach() -> dict:
     """Let the bridge choose the session again."""
     global _attached_port
+    forget_name()
     if _connection is not None and _connection.running:
         raise HoudiniError(_connection.busy_message())
     _attached_port = None
@@ -715,7 +741,9 @@ def call(command: str, params: Dict[str, Any] = None, timeout: float = 60.0,
     # its run() does not take, and every call of that tool fails.
     given = {key: value for key, value in (params or {}).items() if value is not None}
     started = time.monotonic()
-    response = connection().send({"type": command, "params": given}, timeout, label)
+    chosen = connection()
+    _hold_write(chosen.port, command, given)
+    response = chosen.send({"type": command, "params": given}, timeout, label)
     _last_session = {**response.get("session", {}), "seconds": round(time.monotonic() - started, 3)}
     mismatch = _new_mismatch()
     if response.get("status") == "error":
