@@ -58,6 +58,10 @@ def capture(arguments):
         if connection is not None:
             connection.close()
         houdini.close()
+        # A Houdini that is ended, not closed, leaves its session file.
+        port = _port(houdini)
+        if port:
+            protocol.withdraw(port)
     report["viewer"] = (f"A hidden Houdini opened {hip}, drew the movie with its viewport and "
                         f"closed. Nothing showed on the screen.")
     report["seconds"] = round(time.monotonic() - started, 1)

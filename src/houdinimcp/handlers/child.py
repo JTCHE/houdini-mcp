@@ -36,7 +36,7 @@ def saved_hip(allow_unsaved):
     are not in it. Without `allow_unsaved`, such changes are an error."""
     hip = hou.hipFile.path()
     if not os.path.isfile(hip):
-        raise ValueError("A separate hython opens the .hip file on disk, and this scene is not "
+        raise ValueError("Another Houdini opens the .hip file on disk, and this scene is not "
                          "saved. Save first (scene_file mode 'save', when the user agrees).")
     if not hou.hipFile.hasUnsavedChanges():
         return hip, None
