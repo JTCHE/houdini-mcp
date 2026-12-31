@@ -26,12 +26,16 @@ def _merge(guard, file_name, *rest, **named):
 
 
 def _press(guard, parm, *rest, **named):
+    if guard.writes:
+        return None
     if parm.name() == "cookbutton" and isinstance(parm.node(), hou.OpNode):
         return task_cook.problem(parm.node())
     return render_source.problem(parm.node(), parm.name())
 
 
 def _render(guard, node, frame_range=(), *rest, **named):
+    if guard.writes:
+        return None
     return render_source.problem(node, "execute", frame_range)
 
 
@@ -102,6 +106,9 @@ class Guard:
         self.seen = {}
         self.saved = []
         self.checking = False
+        # The cache writes that passed and run now. A File Cache presses the
+        # button of a ROP inside it, and cooks its source.
+        self.writes = []
         if _running:
             return _running[0]
         _running.append(self)
@@ -133,11 +140,21 @@ class Guard:
                     self.checking = False
                 if problem:
                     refuse(problem)
-            return original(*arguments, **named)
+            writes = check in (_press, _render) and not self.writes and \
+                render_source.starts_write(*arguments[:1])
+            if not writes:
+                return original(*arguments, **named)
+            self.writes.append(True)
+            try:
+                return original(*arguments, **named)
+            finally:
+                self.writes.clear()
         return held
 
     def live(self, node, frame):
         """The problem of a live simulation, read once for a node and frame."""
+        if self.writes:
+            return None
         key = (node.sessionId(), frame)
         if key not in self.seen:
             self.seen[key] = live_simulation.problem(node, frame)

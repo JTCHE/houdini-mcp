@@ -6,10 +6,26 @@ import hou
 from . import cache_version, live_simulation
 
 
+def owner(node):
+    """The node that the user sees: the asset around a node inside a locked one."""
+    while node.isInsideLockedHDA():
+        node = node.parent()
+    return node
+
+
+def starts_write(pressed):
+    """True when a press of this parameter, or a render of this node, writes a cache."""
+    if isinstance(pressed, hou.Parm):
+        return pressed.name() in cache_version.BUTTONS and \
+            cache_version.writes_cache(owner(pressed.node()))
+    return cache_version.writes_cache(owner(pressed))
+
+
 def problem(node, button, frame_range=()):
     """Why `node` must not write now, or None."""
     if button not in cache_version.BUTTONS:
         return None
+    node = owner(node)
     if cache_version.writes_cache(node):
         return cache_version.problem(node, button, frame_range)
     if not isinstance(node, (hou.RopNode, hou.LopNode, hou.TopNode)):

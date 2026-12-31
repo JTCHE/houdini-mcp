@@ -187,10 +187,20 @@ def save_next_version(file_path=None):
     return report
 
 
-def load_scene(file_path):
-    """Load a .hip file."""
-    hou.hipFile.load(file_path)
+def load_scene(file_path, discard_changes=False):
+    """Load a .hip file. In a window, work that is not saved is never dropped
+    without `discard_changes`. hython always reports unsaved changes."""
+    if not os.path.isfile(file_path):
+        raise ValueError(f"There is no file at {file_path}.")
+    if hou.isUIAvailable() and hou.hipFile.hasUnsavedChanges() and not discard_changes:
+        raise ValueError(f"Nothing was loaded: {hou.hipFile.name()} is open with changes that "
+                         f"are not saved. Save them first (mode 'save_next_version'), or give "
+                         f"discard_changes=true when they are yours and not needed.")
+    # The save prompt of Houdini cancels the load, and the call returns as if it loaded.
+    hou.hipFile.load(file_path, suppress_save_prompt=True)
     _remember()
+    if _key(hou.hipFile.path()) != _key(file_path):
+        raise RuntimeError(f"Houdini did not load {file_path}: {hou.hipFile.path()} is open.")
     return {"loaded": True, "file": hou.hipFile.name()}
 
 

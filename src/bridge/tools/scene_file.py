@@ -18,6 +18,7 @@ PARAMS = {
     "nodes": "merge: the node paths to bring from the other file. list_file: the "
              "networks to list.",
     "count": "undo and redo: how many steps.",
+    "discard_changes": "load: drop the changes of the open scene that are not saved.",
     "override_reason": "save, save_next_version: save although networks that you changed "
                        "have faults. The reason goes to a log for the user; tell it to "
                        "the user as well.",
@@ -25,7 +26,8 @@ PARAMS = {
 
 
 def tool(mode: str = "info", path: str = None, count: int = 1,
-         nodes: List[str] = None, override_reason: str = None) -> str:
+         nodes: List[str] = None, override_reason: str = None,
+         discard_changes: bool = False) -> str:
     """Read, save or load the scene file, or step its undo history.
 
     Use "save" before a change that is hard to undo, and use "info" to learn
@@ -46,7 +48,9 @@ def tool(mode: str = "info", path: str = None, count: int = 1,
                  v013). It never writes over a file. Use it to save versions:
                  another session can save versions of the same file.
         "load" — open the .hip file at `path`. Everything in the session goes
-                 away, and the undo history with it.
+                 away, and the undo history with it. In a window with
+                 changes that are not saved the load is refused: save them,
+                 or give discard_changes=true.
         "undo" — undo `count` steps. Each call of a tool that changes the
                  scene is one step. A batch is one step, except a batch with a
                  step that waits (capture, render): there each step is one.
@@ -64,4 +68,6 @@ def tool(mode: str = "info", path: str = None, count: int = 1,
     """
     return call_json("scene_file", {"mode": mode, "path": path, "count": count,
                                     "nodes": nodes,
-                                    "override_reason": override_reason}, timeout=900.0)
+                                    "override_reason": override_reason,
+                                    # Only when set: an older plugin does not know it.
+                                    "discard_changes": discard_changes or None}, timeout=900.0)

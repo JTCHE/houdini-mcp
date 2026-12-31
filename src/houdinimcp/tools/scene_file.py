@@ -13,7 +13,8 @@ def MUTATES(params):
     return params.get("mode") in ("save", "save_next_version", "load", "merge")
 
 
-def run(mode="info", path=None, count=1, nodes=None, override_reason=None):
+def run(mode="info", path=None, count=1, nodes=None, override_reason=None,
+        discard_changes=False):
     if mode == "info":
         report = {**scene.get_scene_info(),
                   "unsaved_changes": hou.hipFile.hasUnsavedChanges()}
@@ -30,7 +31,7 @@ def run(mode="info", path=None, count=1, nodes=None, override_reason=None):
     if mode == "load":
         if not path:
             raise ValueError("mode 'load' needs the path of a .hip file.")
-        return scene.load_scene(path)
+        return scene.load_scene(path, discard_changes)
     if mode == "merge":
         if not path or not nodes:
             raise ValueError("mode 'merge' needs path, the .hip file, and nodes, the node "
