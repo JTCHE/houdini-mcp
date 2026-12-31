@@ -5,8 +5,8 @@ import os
 from mcp.types import ToolAnnotations
 
 from ..connection import (HoudiniError, attach, call, describe, detach, installs, interrupt,
-                          live_sessions, start_gui, start_headless, start_hint, status,
-                          stop_headless)
+                          live_sessions, of_the_user, start_gui, start_headless, start_hint,
+                          status, stop_headless, stop_window)
 from ..machine import gpu_memory
 
 
@@ -22,13 +22,17 @@ PARAMS = {
             "Houdini to interrupt, when not the attached one.",
     "minimized": "start_gui: minimize the window when the plugin starts. capture draws "
                  "in it all the same.",
+    "reason": "start and start_gui: who starts it and what it is for, in one line. The user "
+              "reads it in list, and sees why a Houdini runs.",
+    "discard_changes": "stop: close a window with changes that are not saved.",
     "version": 'start and start_gui: the Houdini release, for example "21.0" or '
                '"21.0.829".',
 }
 
 
 def tool(action: str = "status", hip: str = None, port: int = None,
-         version: str = None, minimized: bool = False) -> str:
+         version: str = None, minimized: bool = False, reason: str = None,
+         discard_changes: bool = False) -> str:
     """Report the Houdini sessions, choose one, or start, stop or interrupt one.
 
     Use it first when a tool says that Houdini is not reachable, and use it to
@@ -53,8 +57,8 @@ def tool(action: str = "status", hip: str = None, port: int = None,
                       answers.
         "list"      — every Houdini that runs, with its version, its process
                       id, its .hip file, whether it has a window, whether it
-                      answers and the GPU memory it holds; and the Houdini
-                      versions installed.
+                      answers, the GPU memory it holds, who started it and
+                      why; and the Houdini versions installed.
         "attach"    — send every later command to the Houdini on `port`. Use it
                       when "list" shows more than one.
         "detach"    — forget the attached port and let the bridge choose again.
@@ -80,9 +84,12 @@ def tool(action: str = "status", hip: str = None, port: int = None,
                       With `minimized`, the window minimizes itself and covers
                       no window of the user, and capture still draws in it:
                       the safe place for viewport tests while a person works.
-        "stop"      — stop the headless Houdini that this bridge started. A
-                      Houdini that you started yourself, or with "start_gui", is
-                      not touched.
+        "stop"      — close the attached window when this bridge started it,
+                      else stop the headless Houdini that this bridge started.
+                      Do it as soon as the work ends: an open window holds
+                      memory and a license. No other Houdini is touched.
+
+    "start" and "start_gui" need `reason`.
 
     Returns JSON. The report says what to do next when nothing answers.
     """
@@ -94,10 +101,13 @@ def tool(action: str = "status", hip: str = None, port: int = None,
     # The action runs before anything reads the connection: the connection is
     # what these actions repair, so a broken one must not block them.
     done = None
+    if action in ("start", "start_gui") and not (reason or "").strip():
+        raise HoudiniError(f"action '{action}' needs reason: who starts this Houdini and what "
+                           f"it is for. The user reads it in the session list.")
     if action == "start":
-        done = _start(hip, version)
+        done = _start(hip, version, reason)
     elif action == "start_gui":
-        done = start_gui(hip, version, minimized)
+        done = start_gui(hip, version, minimized, reason)
     elif action == "attach":
         if not port:
             return "action 'attach' needs a port. Call action='list' to see the ports."
@@ -107,14 +117,15 @@ def tool(action: str = "status", hip: str = None, port: int = None,
     elif action == "interrupt":
         done = interrupt(port)
     elif action == "stop":
-        done = stop_headless()
+        done = stop_window(discard_changes) or stop_headless()
     elif action != "status":
         return (f"Unknown action '{action}'. Use 'status', 'list', 'attach', 'detach', "
                 f"'interrupt', 'start', 'start_gui' or 'stop'.")
 
     houdini = None
     first = status()
-    if first["port_is_listening"]:
+    # After a stop the bridge has no session, and must not pick the user's window.
+    if first["port_is_listening"] and action != "stop":
         try:
             houdini = call("session", {}, timeout=15)
         except HoudiniError as error:
@@ -126,16 +137,16 @@ def tool(action: str = "status", hip: str = None, port: int = None,
         report["action"] = done
     if houdini is not None:
         report["houdini"] = houdini
-    elif "problem" not in report:
+    elif "problem" not in report and action != "stop":
         report["next_action"] = start_hint()
     return json.dumps(report, separators=(",", ":"), default=str)
 
 
-def _start(hip, version):
+def _start(hip, version, reason):
     """Start a headless Houdini, and load `hip` in it when given."""
     if hip and not os.path.isfile(hip):
         raise HoudiniError(f"There is no file at {hip}.")
-    done = start_headless(version) + _open_windows()
+    done = start_headless(version, reason) + _open_windows()
     if not hip:
         return done
     try:
@@ -149,7 +160,8 @@ def _start(hip, version):
 def _open_windows():
     """A reminder of the windows that the user has open, at the moment when an
     agent starts to work somewhere else."""
-    windows = [describe(entry) for entry in live_sessions() if entry.get("ui")]
+    windows = [describe(entry) for entry in live_sessions()
+               if entry.get("ui") and of_the_user(entry)]
     if not windows:
         return ""
     return (f" The user has a window open: {'; '.join(windows)}. Build in that scene there "

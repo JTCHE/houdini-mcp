@@ -4,6 +4,7 @@ import hou
 from . import as_list, unknown_mode
 from ..handlers import cache, dops, lop, timing
 from ..handlers.geometry import failure
+from ..rules import playblasts
 
 MUTATES = True
 
@@ -11,7 +12,9 @@ MODES = ("cook", "cache_write", "cache_clear", "sim_step", "sim_reset", "recook"
 
 
 def run(paths, mode="cook", frame_range=None, frames=None, num_steps=1,
-        parameters=None, force=True):
+        parameters=None, force=True, override_reason=None):
+    if override_reason and mode != "cache_write":
+        raise ValueError(f"mode '{mode}' does not read override_reason. 'cache_write' does.")
     result = _run(paths, mode, frame_range, frames, num_steps, parameters, force)
     # A file cache that another process wrote again reads as the old file
     # until its layer reloads. The cook writes it again, so reload after.
@@ -19,6 +22,7 @@ def run(paths, mode="cook", frame_range=None, frames=None, num_steps=1,
         reloaded = lop.reload_changed_layers()
         if reloaded and isinstance(result, dict):
             result["reloaded_layers"] = reloaded
+    playblasts.close(override_reason)
     return result
 
 

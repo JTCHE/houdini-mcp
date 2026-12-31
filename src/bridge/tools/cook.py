@@ -23,6 +23,8 @@ PARAMS = {
     "num_steps": "How many frames sim_step steps the DOP network.",
     "parameters": 'Values to write before the cook, as {"/obj/geo1/pyro": {"divsize": 0.05}}. '
                   "The result says which writes changed nothing.",
+    "override_reason": "cache_write: why this cache needs no playblast (a collider, a small "
+                       "helper). It is logged, and the user reads it.",
     "force": "Cook even when Houdini thinks the node is up to date.",
 }
 
@@ -31,7 +33,7 @@ def tool(paths: Union[str, List[str]], mode: str = "cook",
          frame_range: List[float] = None,
          frames: Union[float, List[float], Dict[str, float]] = None,
          num_steps: int = 1, parameters: Dict[str, Dict[str, Any]] = None,
-         force: bool = True) -> str:
+         force: bool = True, override_reason: str = None) -> str:
     """Force work to happen, and report what the work said and what it cost.
 
     Use it to run a test: write a few parameters, cook a range of frames, and
@@ -47,6 +49,9 @@ def tool(paths: Union[str, List[str]], mode: str = "cook",
                         than one frame; the playbar goes back to where it was.
         "cache_write" — write the file cache of the node. frame_range is
                         [start, end]; without it the node writes its own range.
+                        `playblast` in the result names the capture call that
+                        draws this version through the shot camera: make it,
+                        or give `override_reason`.
         "cache_clear" — remove the cached files of the node.
         "sim_step"    — step a DOP network num_steps frames.
         "sim_reset"   — clear the cache of a simulation, so that the next cook
@@ -84,5 +89,8 @@ def tool(paths: Union[str, List[str]], mode: str = "cook",
     return call_json("cook", {"paths": paths, "mode": mode,
                               "frame_range": frame_range, "frames": frames,
                               "num_steps": num_steps, "parameters": parameters,
-                              "force": force},
+                              "force": force,
+                              # Only when set: an older plugin does not know it.
+                              **({"override_reason": override_reason}
+                                 if override_reason else {})},
                      timeout=COOK_SECONDS)

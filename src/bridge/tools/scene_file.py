@@ -20,7 +20,8 @@ PARAMS = {
     "count": "undo and redo: how many steps.",
     "discard_changes": "load: drop the changes of the open scene that are not saved.",
     "override_reason": "save, save_next_version: save although networks that you changed "
-                       "have faults. The reason goes to a log for the user; tell it to "
+                       "have faults, or say why the caches of this session need no "
+                       "playblast. The reason goes to a log for the user; tell it to "
                        "the user as well.",
 }
 

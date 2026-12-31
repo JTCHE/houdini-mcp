@@ -3,7 +3,7 @@ import hou
 
 from . import unknown_mode
 from ..handlers import scene
-from ..rules import saved_networks
+from ..rules import playblasts, saved_networks
 
 MODES = ("info", "save", "save_next_version", "load", "undo", "redo", "merge", "list_file")
 
@@ -24,10 +24,10 @@ def run(mode="info", path=None, count=1, nodes=None, override_reason=None,
         return report
     if mode == "save":
         with saved_networks.because(override_reason):
-            return scene.save_scene(path)
+            return _asked(scene.save_scene(path), override_reason)
     if mode == "save_next_version":
         with saved_networks.because(override_reason):
-            return scene.save_next_version(path)
+            return _asked(scene.save_next_version(path), override_reason)
     if mode == "load":
         if not path:
             raise ValueError("mode 'load' needs the path of a .hip file.")
@@ -44,6 +44,13 @@ def run(mode="info", path=None, count=1, nodes=None, override_reason=None,
     if mode in ("undo", "redo"):
         return _step(mode, count)
     raise unknown_mode(mode, MODES)
+
+
+def _asked(result, reason):
+    """The result of a save, with the caches that still have no playblast."""
+    playblasts.close(reason)
+    request = playblasts.after_save()
+    return {**result, "playblast": request} if request else result
 
 
 def _step(mode, count):

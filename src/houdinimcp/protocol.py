@@ -22,6 +22,9 @@ FORCED_PORT = int(os.environ["HOUDINIMCP_PORT"]) if os.environ.get("HOUDINIMCP_P
 # Set to "1" for a Houdini window that minimizes itself when the plugin starts:
 # an agent window that does not cover the windows of the user.
 MINIMIZED = "HOUDINIMCP_MINIMIZED"
+# What a Houdini that the bridge starts is for. Session lists show it.
+REASON = "HOUDINIMCP_REASON"
+USER = "the user"
 
 # The IPv4 loopback address, not "localhost". On Windows a connect to
 # "localhost" tries ::1 first, and that refusal costs about a second for each

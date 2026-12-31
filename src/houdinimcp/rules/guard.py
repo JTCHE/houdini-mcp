@@ -8,8 +8,8 @@ import re
 
 import hou
 
-from . import (licence, live_simulation, render_source, saved_networks, shown_simulation,
-               task_cook)
+from . import (licence, live_simulation, playblasts, render_source, saved_networks,
+               shown_simulation, task_cook)
 
 
 class RuleBroken(Exception):
@@ -37,6 +37,14 @@ def _render(guard, node, frame_range=(), *rest, **named):
     if guard.writes:
         return None
     return render_source.problem(node, "execute", frame_range)
+
+
+def _keep_written(written, frame_range=(), *rest, **named):
+    if isinstance(written, hou.Parm):
+        playblasts.wrote(render_source.owner(written.node()),
+                         background=written.name() == "executebackground")
+    else:
+        playblasts.wrote(render_source.owner(written), frame_range)
 
 
 def _cook(guard, node, force=False, frame_range=()):
@@ -146,9 +154,11 @@ class Guard:
                 return original(*arguments, **named)
             self.writes.append(True)
             try:
-                return original(*arguments, **named)
+                result = original(*arguments, **named)
             finally:
                 self.writes.clear()
+            _keep_written(*arguments, **named)
+            return result
         return held
 
     def live(self, node, frame):

@@ -55,7 +55,7 @@ PARAMS = {
     "color_by": "sheet and movie: colour the points by this attribute, blue at the low end "
                 "of color_range and red at the high end. A vector uses its length.",
     "color_range": "[low, high] for color_by. Without it, [0, 1].",
-    "fps": "movie: frames per second.",
+    "fps": "movie, and flipbook to an .mp4: frames per second.",
     "contour": "sheet: a step. Colour by the fraction of the value over the step, so the "
                "lines of equal value show, for example the shells of a distance field.",
     "slab": '[axis, thickness], for example ["z", 0.1]: draw only the points in a thin cut '
@@ -76,6 +76,8 @@ PARAMS = {
 # A picture larger than this goes back as a path, because the message that
 # holds it must stay small enough for the client to read.
 MAX_INLINE_BYTES = 1_500_000
+# The longest that one frame of a heavy volume takes to load and to draw.
+FLIPBOOK_FRAME_SECONDS = 30
 
 
 def tool(mode: str = "viewport", node: str = None, output: str = None,
@@ -118,7 +120,11 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
         "quad"     — four pictures: top, front, right and perspective.
         "camera"   — through the camera node at `camera`.
         "flipbook" — a sequence over `frame_range` [start, end]. Returns the
-                     path of the files, not a picture.
+                     path of the files, not a picture. With an `output` that
+                     ends in .mp4 it is a playblast: one movie at `fps`,
+                     through `camera`, smooth shaded, with no guides, and with
+                     fire and smoke as the viewport shows them. It needs a
+                     Houdini with a window, which can be minimized.
         "sheet"    — `node` at many frames on one picture, a tile for each
                      frame with its number, all from one camera that does not
                      move. Frames: `frames`, or `count` frames from `start`
@@ -180,7 +186,9 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
                               "vectors": vectors, "settle": settle,
                               "azimuths": azimuths, "bounds": bounds, "paths": paths,
                               "force_update": force_update},
-                  timeout=300.0 + (settle or 0) * 1.5 * _count(frames))
+                  timeout=300.0 + (settle or 0) * 1.5 * _count(frames)
+                  + (FLIPBOOK_FRAME_SECONDS * _count(frames or _span(frame_range))
+                     if mode == "flipbook" else 0))
 
     contents = []
     if mode not in ("flipbook", "movie"):
@@ -188,6 +196,10 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
             contents.append(_picture(path, result))
     return [item for item in contents if item is not None] + \
            [json.dumps(result, separators=(",", ":"), default=str)]
+
+
+def _span(frame_range):
+    return {"start": frame_range[0], "end": frame_range[-1]} if frame_range else None
 
 
 def _count(frames) -> int:

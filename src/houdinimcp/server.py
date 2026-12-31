@@ -12,6 +12,16 @@ from . import protocol, watchdog
 from .tools import dispatch
 
 WAITING = object()   # a call that waits for the event loop; see _step
+# The folder that the agent works in: a Houdini that a bridge starts runs there.
+STARTED_IN = os.getcwd()
+
+
+def _owner():
+    """Who started this Houdini, and why. Only a bridge sets MINIMIZED."""
+    if hou.isUIAvailable() and protocol.MINIMIZED not in os.environ:
+        return {"owner": protocol.USER}
+    return {"owner": f"an agent in {STARTED_IN}",
+            "reason": os.environ.get(protocol.REASON) or "not given"}
 
 
 def identity() -> dict:
@@ -25,6 +35,7 @@ def identity() -> dict:
         "hip": hou.hipFile.path(),
         # The bridge compares it with its own, to find a plugin copy that is old.
         "build": protocol.build(),
+        **_owner(),
         **({"update_mode": "manual"} if _manual() else {}),
     }
 

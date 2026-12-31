@@ -14,7 +14,7 @@ import pkgutil
 import hou
 
 from ..handlers import changes, layout_watch
-from ..rules import guard, live_simulation, render_source, shown_simulation
+from ..rules import guard, live_simulation, playblasts, render_source, shown_simulation
 
 MODULES = sorted(module.name for module in pkgutil.iter_modules(__path__))
 
@@ -60,6 +60,9 @@ def dispatch(command: str, params: dict, label: str = None):
         if error and guard.RuleBroken.__name__ not in str(error):
             held.refusals.append(f"The call also failed by itself: {error}")
         raise guard.RuleBroken(" ".join(held.refusals))
+    request = playblasts.after_call()
+    if request and isinstance(result, dict):
+        result["playblast"] = request
     return result
 
 

@@ -351,7 +351,7 @@ def set_direction(port, direction):
 
 
 def write_image(viewer, port, output=None, resolution=None, frames=None, settle=None,
-                shape=None, camera=None):
+                shape=None, camera=None, beauty=False):
     """Write the viewport to a file, and confirm that the file is new.
 
     hou.GeometryViewport has no image export in 21.0 or 22.0, so this is a
@@ -368,6 +368,8 @@ def write_image(viewer, port, output=None, resolution=None, frames=None, settle=
     `camera` is the camera that the picture must look through. A renderer
     switch can drop it a moment after it was set, and then the picture shows
     the free view, so the link is read again just before the grab.
+
+    `beauty` leaves out the guides, the handles and the grid.
     """
     import time
     started = time.monotonic()
@@ -391,6 +393,8 @@ def write_image(viewer, port, output=None, resolution=None, frames=None, settle=
     settings.frameRange((start, end))
     settings.output(output)
     settings.outputToMPlay(False)
+    if beauty:
+        settings.beautyPassOnly(True)
     # A size of another shape than the view stretches the picture. `shape` is
     # the (width, height) of what is drawn: a camera's resx and resy, or the
     # viewport. The width decides and the height keeps that shape. With no
@@ -457,7 +461,7 @@ WARM_UP_SECONDS = 0.5
 def capture(mode="viewport", node=None, output=None, camera=None, direction=None,
             shading=None, renderer=None, frame=None, target=None, look_from=None,
             radius=None, fill=0.9, frame_range=None, frames=None, resolution=None,
-            azimuth=None, elevation=None, settle=None, force_update=False):
+            azimuth=None, elevation=None, settle=None, fps=24, force_update=False):
     """One picture of the viewport, or four. A generator, like write_image.
 
     A capture that only grabs the view draws in the viewer of the user, which
@@ -467,6 +471,9 @@ def capture(mode="viewport", node=None, output=None, camera=None, direction=None
     if force_update:
         # In Manual update mode the viewer shows what cooked before.
         hou.ui.triggerUpdate()
+    film = mode == "flipbook" and is_movie(output)
+    if film:
+        shading = shading or "smooth"
     aimed = target is not None or look_from is not None or radius is not None
     orbited = azimuth is not None or elevation is not None
     changes = mode == "quad" or aimed or orbited or any(
@@ -476,11 +483,14 @@ def capture(mode="viewport", node=None, output=None, camera=None, direction=None
                 shading=shading, renderer=renderer, frame=frame, target=target,
                 look_from=look_from, radius=radius, fill=fill, frame_range=frame_range,
                 frames=frames, resolution=resolution, azimuth=azimuth,
-                elevation=elevation, settle=settle, aimed=aimed, orbited=orbited)
+                elevation=elevation, settle=settle, aimed=aimed, orbited=orbited, fps=fps)
     with kept_display(node):
         if not (changes or minimized):
             return (yield from _draw(viewer, viewer.curViewport(), **look))
         network = hou.node(node).parent() if node else None
+        if film and not node and isinstance(hou.node(camera or ""), hou.ObjNode):
+            # A viewer inside one object hides or ghosts the other ones.
+            network = hou.node("/obj")
         if not (camera or direction or aimed or orbited or node or frame):
             # Only the look changes: keep the camera that the user looks through.
             look["camera"] = linked_camera(viewer.curViewport())
@@ -497,9 +507,34 @@ def capture(mode="viewport", node=None, output=None, camera=None, direction=None
     return report
 
 
+def is_movie(output):
+    return str(output or "").lower().endswith(".mp4")
+
+
+def _movie(movie_path, pattern, span, fps):
+    """Encode the frames of a flipbook. `filepath` is the middle frame, to look at."""
+    from . import movie, timing
+    numbers = timing.frame_list({"start": span[0], "end": span[-1]})
+    files = [hou.text.expandStringAtFrame(pattern, number) for number in numbers]
+
+    def missing():
+        return [path for path in files if not os.path.isfile(path)]
+
+    if missing():
+        # A Hydra renderer writes the files after the flipbook returns.
+        yield 30.0, lambda: not missing()
+    if missing():
+        raise RuntimeError(f"The flipbook wrote {len(files) - len(missing())} of {len(files)} "
+                           f"frames, so there is no movie. The first one missing is "
+                           f"{missing()[0]}.")
+    return {"movie": movie.encode(files, movie_path, fps), "fps": fps,
+            "frame_range": [numbers[0], numbers[-1]], "frames": pattern,
+            "filepath": files[len(files) // 2]}
+
+
 def _draw(viewer, port, mode, node, output, camera, direction, shading, renderer, frame,
           target, look_from, radius, fill, frame_range, frames, resolution, azimuth,
-          elevation, settle, aimed, orbited, private=False):
+          elevation, settle, aimed, orbited, fps, private=False):
     """Aim `port` of `viewer` as asked and write the pictures."""
     from . import timing
     if renderer:
@@ -527,6 +562,9 @@ def _draw(viewer, port, mode, node, output, camera, direction, shading, renderer
     if mode == "flipbook":
         span = frame_range or (frames if isinstance(frames, (list, tuple))
                                else list(hou.playbar.frameRange()))
+        film = output if is_movie(output) else None
+        if film:
+            output = os.path.join(new_file("mcp_flipbook", ""), "frame.$F4.jpg")
         if not output:
             output = new_file("mcp_flipbook", ".$F4.jpg")
         if settle:
@@ -538,13 +576,16 @@ def _draw(viewer, port, mode, node, output, camera, direction, shading, renderer
                     hou.setFrame(number)
                     shot = yield from write_image(
                         viewer, port, hou.text.expandStringAtFrame(output, number),
-                        resolution, settle=settle, shape=shape, camera=camera)
+                        resolution, settle=settle, shape=shape, camera=camera,
+                        beauty=bool(film))
                     images.append({"frame": number, **shot})
             report = {"images": images, "filepath": output}
         else:
             report = yield from write_image(viewer, port, output, resolution,
                                             frames=(float(span[0]), float(span[-1])),
-                                            shape=shape, camera=camera)
+                                            shape=shape, camera=camera, beauty=bool(film))
+        if film:
+            report = yield from _movie(film, output, span, fps)
     elif mode == "quad":
         images = []
         for name in ("top", "front", "right", "persp"):

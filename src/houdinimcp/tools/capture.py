@@ -11,6 +11,7 @@ import hou
 from . import unknown_mode
 from ..server import user_update_mode
 from ..handlers import network_view, offscreen, pixels, sheets, viewport
+from ..rules import playblasts
 
 MUTATES = True  # a capture moves the flags and the frame, and puts them back after
 
@@ -47,7 +48,9 @@ def run(mode="viewport", node=None, output=None, camera=None, direction=None,
         force_update=False):
     if mode not in MODES:
         raise unknown_mode(mode, MODES)
-    _refuse_unread(mode, locals())
+    given = dict(locals())
+    film = mode == "flipbook" and viewport.is_movie(output)
+    _refuse_unread(mode, given, film)
     if mode == "network":
         return {**network_view.capture(node, paths, output), "window_state": _state()}
     if mode in ("sheet", "movie"):
@@ -69,6 +72,10 @@ def run(mode="viewport", node=None, output=None, camera=None, direction=None,
                             resolution=resolution, **shared)
     if mode == "camera" and not camera:
         raise ValueError("mode 'camera' needs the path of a camera node.")
+    if film and not hou.isUIAvailable():
+        raise ValueError("A movie of the viewport needs a Houdini with a window: an OpenGL ROP "
+                         "draws no fire. Save the scene, call session with action='start_gui', "
+                         "minimized=true and hip, then make this call again.")
     if not hou.isUIAvailable():
         # No window, so no viewport. An OpenGL ROP draws without one, and the
         # arguments mean the same thing, so the caller writes the same call.
@@ -102,16 +109,16 @@ def run(mode="viewport", node=None, output=None, camera=None, direction=None,
         direction=direction, shading=shading, renderer=renderer, frame=frame,
         target=target, look_from=look_from, radius=radius, fill=fill,
         frame_range=frame_range, frames=frames, resolution=resolution,
-        azimuth=azimuth, elevation=elevation, settle=settle,
+        azimuth=azimuth, elevation=elevation, settle=settle, fps=fps,
         force_update=force_update), settle, force_update)
 
 
-def _refuse_unread(mode, given):
+def _refuse_unread(mode, given, film):
     """Raise for each argument that differs from its default and that `mode`
     does not read."""
     defaults = {name: parameter.default
                 for name, parameter in inspect.signature(run).parameters.items()}
-    reads = READS[mode] | {"mode", "output"}
+    reads = READS[mode] | {"mode", "output"} | ({"fps"} if film else set())
     window = mode in ("viewport", "quad", "camera", "flipbook") and not hou.isUIAvailable()
     if window:
         reads = reads - NO_WINDOW
@@ -128,6 +135,8 @@ def _with_state(capture, settle, force_update):
     """A viewport capture waits in the event loop (see server._step), so the
     state of the window is read when it ends."""
     result = yield from capture
+    if "movie" in result:
+        playblasts.drew(result["movie"], result["frame_range"])
     result = _checked({**result, "window_state": _state()}, settle)
     if result["window_state"].get("update_mode") == "Manual" and not force_update:
         result.setdefault("warnings", []).append(

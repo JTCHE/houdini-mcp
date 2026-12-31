@@ -27,6 +27,8 @@ HEADLESS_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(protocol.__file__
 
 _connection = None
 _hython = None
+# The port and process id of each window that this bridge started.
+_windows = {}
 # The port the caller chose with session action='attach'. Without one the bridge
 # picks, and it refuses to pick when the choice is not obvious.
 _attached_port = None
@@ -241,12 +243,21 @@ def live_sessions(probe: bool = True) -> list:
     return found
 
 
+def of_the_user(entry: dict) -> bool:
+    """False for a Houdini that an agent started."""
+    return entry.get("owner", protocol.USER) == protocol.USER
+
+
+def _owner(entry: dict) -> str:
+    return "" if of_the_user(entry) else f", of {entry['owner']} ({entry.get('reason')})"
+
+
 def describe(entry: dict) -> str:
     """One session as a short line a caller can choose from."""
     return (f"port {entry['port']}: Houdini {entry.get('version', '?')} "
             f"{'with a window' if entry.get('ui') else 'headless'}, "
             f"pid {entry.get('pid')}, file {entry.get('hip') or 'none'}"
-            f"{'' if entry.get('answers', True) else ', busy'}")
+            f"{_owner(entry)}{'' if entry.get('answers', True) else ', busy'}")
 
 
 def choose_session(entries: list) -> Optional[dict]:
@@ -356,7 +367,7 @@ def port_is_listening(port: int, host: str = protocol.HOST) -> bool:
         return False
 
 
-def houdini_env() -> dict:
+def houdini_env(reason: str = None) -> dict:
     """The environment of a Houdini that the bridge starts.
 
     On Windows it names the prefs directory of a Houdini started from the Start
@@ -368,6 +379,7 @@ def houdini_env() -> dict:
     environment = os.environ.copy()
     if os.name == "nt" and not environment.get("HOUDINI_USER_PREF_DIR"):
         environment["HOUDINI_USER_PREF_DIR"] = prefs_dir_for("__HVER__")
+    environment[protocol.REASON] = reason or "a tool call found no Houdini"
     return environment
 
 
@@ -390,7 +402,7 @@ def _wait_for_new_session(process: subprocess.Popen, known: set, wait_seconds: f
     return None
 
 
-def start_headless(version: str = None, wait_seconds: float = 90.0) -> str:
+def start_headless(version: str = None, reason: str = None, wait_seconds: float = 90.0) -> str:
     """Start a headless Houdini and wait for it to listen.
 
     A Houdini that already runs is left alone: this adds a session, it does not
@@ -411,7 +423,7 @@ def start_headless(version: str = None, wait_seconds: float = 90.0) -> str:
             f"HOUDINIMCP_PORT sets, so a new one cannot. Use that one, or set another port.")
     known = set() if protocol.FORCED_PORT else {
         entry["port"] for entry in protocol.sessions()}
-    _hython = subprocess.Popen([hython, HEADLESS_SCRIPT], env=houdini_env(),
+    _hython = subprocess.Popen([hython, HEADLESS_SCRIPT], env=houdini_env(reason),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
         started = _wait_for_new_session(_hython, known, wait_seconds)
@@ -427,9 +439,9 @@ def start_headless(version: str = None, wait_seconds: float = 90.0) -> str:
 
 
 def start_gui(hip: str = None, version: str = None, minimized: bool = False,
-              wait_seconds: float = 240.0) -> str:
+              reason: str = None, wait_seconds: float = 240.0) -> str:
     """Start Houdini with its window, apart from the bridge, and wait for the
-    plugin to listen. The bridge does not stop it. hip is a file to open.
+    plugin to listen. Only stop_window closes it. hip is a file to open.
     minimized: the window minimizes itself when the plugin starts."""
     hython = find_hython(version)
     houdini = hython and os.path.join(os.path.dirname(hython),
@@ -446,19 +458,47 @@ def start_gui(hip: str = None, version: str = None, minimized: bool = False,
     # statistics question and the Start Here window, both over the viewport.
     # This is a Houdini that the bridge starts, so the choice is the caller's,
     # not a change to what the user set.
-    environment = {**houdini_env(), "HOUDINI_NO_START_PAGE_SPLASH": "1",
+    environment = {**houdini_env(reason), "HOUDINI_NO_START_PAGE_SPLASH": "1",
                    protocol.MINIMIZED: "1" if minimized else "0"}
     process = subprocess.Popen([houdini] + ([hip] if hip else []), env=environment,
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, **detach)
     started = _wait_for_new_session(process, known, wait_seconds)
     if started:
+        _windows[started["port"]] = process.pid
         return (f"Houdini {started.get('version', '')} is ready on port {started['port']}, "
-                f"and this bridge now talks to it.")
+                f"and this bridge now talks to it. Close it with action='stop' as soon as "
+                f"its work ends.")
     raise HoudiniError(f"Houdini started, but it did not listen within "
                        f"{wait_seconds:.0f} seconds. It may still load, or want a license, "
                        f"or the plugin is not installed: run houdinimcp-install. Look at the "
                        f"window, then call session with action='status'.")
+
+
+def stop_window(discard_changes: bool = False) -> Optional[str]:
+    """Close the attached window when this bridge started it. None when it did not."""
+    global _attached_port
+    port = _attached_port
+    if port not in _windows:
+        return None
+    process_id = _windows[port]
+    if process_is_alive(process_id):
+        if call("session", {}, timeout=30)["hip_has_changes"] and not discard_changes:
+            raise HoudiniError("The window has changes that are not saved. Save them with "
+                               "scene_file, or give discard_changes=true.")
+        # A clean exit: a process that is killed can stay in the memory of the GPU driver.
+        call("execute", {"source": "hou.ui.postEventCallback("
+                                   "lambda: hou.exit(suppress_save_prompt=True))"}, timeout=30)
+        deadline = time.monotonic() + 60
+        while process_is_alive(process_id):
+            if time.monotonic() > deadline:
+                raise HoudiniError(f"The window (pid {process_id}) did not close in 60 seconds. "
+                                   f"A dialog can hold it.")
+            time.sleep(0.5)
+    _windows.pop(port)
+    _connection.disconnect()
+    _attached_port = None
+    return "The window closed."
 
 
 def stop_headless() -> str:
