@@ -107,10 +107,7 @@ def sheet(node_path, frames=None, start=None, step=1, count=12, columns=None,
         tiles.append(tile)
 
     columns = int(columns or math.ceil(math.sqrt(len(tiles))))
-    rows = math.ceil(len(tiles) / columns)
-    board = Image.new("RGB", (columns * size[0], rows * size[1]), (background,) * 3)
-    for index, tile in enumerate(tiles):
-        board.paste(tile, ((index % columns) * size[0], (index // columns) * size[1]))
+    board = _board(tiles, columns, background)
     output = os.path.abspath(output or viewport.new_file("mcp_sheet", ".png"))
     board.save(output)
     report = {"filepath": output, "frames": wanted, "columns": columns, "tile": list(size),
@@ -121,6 +118,30 @@ def sheet(node_path, frames=None, start=None, step=1, count=12, columns=None,
                              f"is another picture and movement cannot be read. Use a short "
                              f"range at step 1.")
     return report
+
+
+def _board(tiles, columns, background=96):
+    from PIL import Image
+    width, height = tiles[0].size
+    rows = math.ceil(len(tiles) / columns)
+    board = Image.new("RGB", (columns * width, rows * height), (background,) * 3)
+    for index, tile in enumerate(tiles):
+        board.paste(tile, ((index % columns) * width, (index // columns) * height))
+    return board
+
+
+def of_files(files, labels, tile_width=426):
+    """A contact sheet of pictures that exist, with a label on each one."""
+    from PIL import Image
+    tiles = []
+    for path, label in zip(files, labels):
+        tile = Image.open(path).convert("RGB")
+        tile.thumbnail((tile_width, tile_width))
+        _label(tile, label)
+        tiles.append(tile)
+    output = viewport.new_file("mcp_sheet", ".jpg")
+    _board(tiles, math.ceil(math.sqrt(len(tiles)))).save(output, quality=88)
+    return output
 
 
 def movie(node_path, frames=None, fps=24, resolution=None, background=96, azimuth=None,

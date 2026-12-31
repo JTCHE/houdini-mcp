@@ -7,7 +7,7 @@ from mcp.server.mcpserver import Image
 
 from mcp.types import ToolAnnotations
 
-from ..connection import call
+from ..connection import HoudiniError, build_mismatch, call
 
 # The viewer of the user does not change, and the flags and the playbar go
 # back after the picture. Only the picture file is written.
@@ -123,7 +123,9 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
         "camera"   — through the camera node at `camera`.
         "flipbook" — a sequence over `frame_range` [start, end]. Returns the
                      path of the files, not a picture. With an `output` that
-                     ends in .mp4 it is a playblast: one movie at `fps`,
+                     ends in .mp4 it is a playblast: a movie for the user,
+                     and a contact sheet of it for you. Link the movie in
+                     your reply for each version. It draws at `fps`,
                      through `camera`, smooth shaded, with no guides, and with
                      fire and smoke as the viewport shows them. Save the
                      scene first: a hidden Houdini loads the file from disk,
@@ -195,11 +197,18 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
                               "azimuths": azimuths, "bounds": bounds, "paths": paths,
                               "force_update": force_update},
                   timeout=300.0 + (settle or 0) * 1.5 * _count(frames)
-                  + (FLIPBOOK_START_SECONDS + FLIPBOOK_FRAME_SECONDS * _count(frames or _span(frame_range))
+                  + (FLIPBOOK_START_SECONDS
+                     + FLIPBOOK_FRAME_SECONDS * _count(frames or _span(frame_range))
                      if mode == "flipbook" else 0))
 
+    film = mode == "flipbook" and str(output or "").lower().endswith(".mp4")
+    if film and not result.get("movie"):
+        # An older plugin takes the .mp4 for the name of a picture.
+        raise HoudiniError(f"No movie was written to {output}. {build_mismatch() or ''} To draw "
+                           f"it now, save the scene and use a new Houdini: session "
+                           f"action='start_gui' with hip, then this call again.")
     contents = []
-    if mode not in ("flipbook", "movie"):
+    if film or mode not in ("flipbook", "movie"):
         for path in _paths(result):
             contents.append(_picture(path, result))
     return [item for item in contents if item is not None] + \

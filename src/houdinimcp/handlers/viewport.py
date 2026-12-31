@@ -4,6 +4,8 @@ from contextlib import contextmanager
 
 import hou
 
+from . import panel_place
+
 
 def list_panes():
     """List all pane tabs in the desktop."""
@@ -306,7 +308,7 @@ def private_viewer(viewer, network=None):
         _shown_set(drawer).setShadedMode(_shown_set(viewer).shadedMode())
         drawer.setUsingOCIO(viewer.usingOCIO())
         drawer.setOCIODisplayView(viewer.getOCIODisplay(), viewer.getOCIOView())
-        yield drawer, port
+        yield drawer, port, panel
     finally:
         # The panes that follow go back to their network before they unpin.
         if home is not None:
@@ -490,9 +492,10 @@ def capture(mode="viewport", node=None, output=None, camera=None, direction=None
         if not (camera or direction or aimed or orbited or node or frame):
             # Only the look changes: keep the camera that the user looks through.
             look["camera"] = linked_camera(viewer.curViewport())
-        with private_viewer(viewer, network) as (drawer, port):
+        with private_viewer(viewer, network) as (drawer, port, panel):
             # A new panel gets its size and its first drawing from the event
             # loop. A picture before that has the wrong shape and view.
+            yield WARM_UP_SECONDS, lambda: panel_place.moved(panel)
             yield WARM_UP_SECONDS, None
             report = yield from _draw(drawer, port, private=True, **look)
     report["viewer"] = ("A private floating viewer drew the picture and closed. The viewer "
@@ -525,9 +528,14 @@ def _hide_overlays(port):
     settings.showsStateStatus(False)
 
 
+# The frames of a movie that its contact sheet shows.
+SHEET_TILES = 9
+
+
 def _movie(movie_path, pattern, span, fps):
-    """Encode the frames of a flipbook. `filepath` is the middle frame, to look at."""
-    from . import movie, timing
+    """Encode the frames of a flipbook. The movie is for the user, and
+    `filepath` is a contact sheet of it for the agent."""
+    from . import movie, sheets, timing
     numbers = timing.frame_list({"start": span[0], "end": span[-1]})
     files = [hou.text.expandStringAtFrame(pattern, number) for number in numbers]
 
@@ -541,9 +549,16 @@ def _movie(movie_path, pattern, span, fps):
         raise RuntimeError(f"The flipbook wrote {len(files) - len(missing())} of {len(files)} "
                            f"frames, so there is no movie. The first one missing is "
                            f"{missing()[0]}.")
-    return {"movie": movie.encode(files, movie_path, fps), "fps": fps,
+    chosen = sorted({round(index * (len(files) - 1) / (SHEET_TILES - 1))
+                     for index in range(SHEET_TILES)})
+    sheet = sheets.of_files([files[index] for index in chosen],
+                            [f"{numbers[index]:g}" for index in chosen])
+    encoded = movie.encode(files, movie_path, fps)
+    return {"movie": encoded, "fps": fps,
+            "for_the_user": f"Link the movie in your reply, the user wants to watch each "
+                            f"version: {encoded}",
             "frame_range": [numbers[0], numbers[-1]], "frames": pattern,
-            "filepath": files[len(files) // 2]}
+            "filepath": sheet, "sheet_frames": [numbers[index] for index in chosen]}
 
 
 def _draw(viewer, port, mode, node, output, camera, direction, shading, renderer, frame,
