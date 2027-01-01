@@ -9,7 +9,8 @@ changes nothing. An artist reads it like this:
 3. A branch stands to the right of the chain that it joins, one row above its reader. It
    stands to the left when fewer wires cross there.
 4. A source that is read further down stands further out: the wires nest.
-5. A long wire goes straight down in its own lane, and a dot turns it into its reader.
+5. A long wire goes straight down in its own lane, and a dot turns it into its reader. A
+   rounded wire has no other dot, because the editor itself turns it into its lane.
 6. A network box is one block, and no other node comes inside it.
 7. Graphs that are not joined stand side by side, the largest first, with a gap.
 
@@ -51,7 +52,6 @@ def layout(parent=None, nodes=None, rewire=None):
         notes.append((note, near, note.position() - near.position()))
     for node, place in places.items():
         node.setPosition(place)
-    lanes += routing.split_levels(wires, lanes)
     rewired = routing.route(wires, lanes, rewire)
     moved = moved_since(before)
     if moved:
@@ -89,7 +89,7 @@ def _plan(network, nodes):
         nodes, [wire[:4] for wire in wires],
         lambda item: item.parentNetworkBox(),
         [node for node in nodes if isinstance(node, hou.Node)
-         and node.type().name().split("::")[0] in RESULTS])
+         and node.type().name().split("::")[0] in RESULTS], drawing.vertical(network))
     lanes = lane_rules.lanes(cells, [wire[:4] for wire in wires])
     frames = [[by_path[item.path()] for item in frame.items() if item.path() in by_path]
               for frame in network.networkBoxes()]

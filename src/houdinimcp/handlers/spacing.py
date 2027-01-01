@@ -8,8 +8,8 @@ from .wire_dots import HANG_GAP, LANE_STEP
 
 TEXT_GAP = 0.5        # free space right of a name, and under a comment
 FRAME_SIDE = 0.6      # room for the border of a network box
-LINE_LANE = 0.4       # from the top of a line to its first lane, in a network that reads
-                      # from left to right
+LINE_LANE = 0.4       # from the nodes of a line down to its first lane, in a network that
+                      # reads from left to right
 LINE_LANE_STEP = 0.25
 FRAME_TOP = 1.1       # room for its border and its title
 
@@ -32,7 +32,7 @@ def lane_offset(lane):
 
 
 def line_offset(lane):
-    """How far above its line a lane stands, in a network that reads from left to right."""
+    """How far under its line a lane stands, in a network that reads from left to right."""
     return LINE_LANE + LINE_LANE_STEP * lane.place
 
 
@@ -59,8 +59,8 @@ def _rows(cells, extents, edges):
     found = {0: 0.0}
     for row in range(1, last + 1):
         step = max(ROW_STEP, down[row - 1] + up[row] + TEXT_GAP)
-        step += FRAME_TOP * sum(first == row for first, _, _, _ in edges)
-        step += FRAME_SIDE / 2 * sum(end == row - 1 for _, end, _, _ in edges)
+        step += FRAME_TOP * _nested(wide for first, _, *wide in edges if first == row)
+        step += FRAME_SIDE / 2 * _nested(wide for _, end, *wide in edges if end == row - 1)
         found[row] = found[row - 1] - _snapped(step)
     return found
 
@@ -86,10 +86,25 @@ def _columns(cells, extents, edges, lanes):
             if column in texts:
                 place = max([place] + [found[other] + right + TEXT_GAP + room.get(column, 0.0)
                                        for other, right in texts.items() if other < column])
-        place += FRAME_SIDE * sum((first == column) + (end == column - 1)
-                                  for _, _, first, end in edges)
+        place += FRAME_SIDE * _borders(edges, column, 2)
         found[column] = _snapped(place)
     return found
+
+
+def _borders(edges, line, axis):
+    """How many borders of network boxes stand between `line` and the line before it, one
+    after the other. `axis` is 0 for rows and 2 for columns."""
+    other = 2 - axis
+    return _nested(edge[other:other + 2] for edge in edges if edge[axis] == line) + \
+        _nested(edge[other:other + 2] for edge in edges if edge[axis + 1] == line - 1)
+
+
+def _nested(spans):
+    """The most spans (first, last) that share one place: boxes side by side need the room
+    of one."""
+    spans = list(spans)
+    return max((sum(first <= place <= last for first, last in spans) for place, _ in spans),
+               default=0)
 
 
 def _snapped(distance):
@@ -99,24 +114,24 @@ def _snapped(distance):
 
 def _from_left_to_right(cells, edges, lanes):
     """A VOP or a Copernicus network: the same cells, turned. The nodes differ in height."""
-    sizes = {item: drawing.box(item) for item in cells}
-    sizes = {item: (box[2] - box[0], box[3] - box[1]) for item, box in sizes.items()}
-    across, down = {0: 0.0}, {0: 0.0}
-    room = {}
+    extents = {item: _extent(item) for item in cells}
+    last_row = max(row for row, _ in cells.values())
+    last_column = max(column for _, column in cells.values())
+    width, height, room = [0.0] * (last_row + 1), [0.0] * (last_column + 1), {}
+    for item, (row, column) in cells.items():
+        left, down, right, up = extents[item]
+        width[row] = max(width[row], left + right)
+        height[column] = max(height[column], down + up)
     for lane in lanes:
         if lane.place is not None:
             line = cells[lane.anchor][1]
             room[line] = max(room.get(line, 0.0), line_offset(lane))
-    for row in range(1, 1 + max(row for row, _ in cells.values())):
-        width = max((sizes[item][0] for item, cell in cells.items() if cell[0] == row - 1),
-                    default=0.0)
-        across[row] = across[row - 1] + max(COLUMN_STEP, width + 2 * TEXT_GAP) + FRAME_SIDE * sum(
-            (first == row) + (end == row - 1) for first, end, _, _ in edges)
-    for column in range(1, 2 + max(column for _, column in cells.values())):
-        height = max((sizes[item][1] for item, cell in cells.items() if cell[1] == column - 1),
-                     default=0.0)
-        down[column] = down[column - 1] - height - TEXT_GAP - room.get(column, 0.0) - FRAME_TOP * sum(
-            (first == column) + (end == column - 1) for _, _, first, end in edges)
-    # A position is the lower left corner, and the tops of one line stand level.
-    return {item: (across[row], down[column] - drawing.size(item)[1])
+    across, top = [0.0], [0.0]
+    for row in range(last_row):
+        across.append(across[row] + max(COLUMN_STEP, width[row] + 2 * TEXT_GAP)
+                      + FRAME_SIDE * _borders(edges, row + 1, 0))
+    for column in range(last_column):
+        top.append(top[column] - height[column] - TEXT_GAP - room.get(column, 0.0)
+                   - FRAME_TOP * _borders(edges, column + 1, 2))
+    return {item: (across[row] + extents[item][0], top[column] - extents[item][3])
             for item, (row, column) in cells.items()}

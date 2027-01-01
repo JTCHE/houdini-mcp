@@ -1,4 +1,4 @@
-"""A wire that runs more than two rows down its own column hangs on two dots
+"""A wire that runs more than two rows down its own column hangs on dots
 left of the column: the names and the flags are on the right."""
 import hou
 
@@ -25,9 +25,9 @@ def passed_nodes(source, reader, dots, children):
 
 
 def hang_long_wires(readers):
-    """Put each long wire into `readers` (see passed_nodes) on two dots: one
-    under the source, one above the reader. A longer wire takes a lane further
-    left, so the lanes nest and never cross."""
+    """Put each long wire into `readers` (see passed_nodes) on a dot above the reader, and
+    a straight wire also on one under the source. A longer wire takes a lane further left,
+    so the lanes nest and never cross."""
     readers = [node for node in readers if isinstance(node, hou.Node)]
     if not readers:
         return
@@ -45,10 +45,13 @@ def hang_long_wires(readers):
                   and bottom - 1 < dot.position()[1] < top + 1
                   for dot in network.networkDots()):
             lane -= LANE_STEP
-        upper = network.createNetworkDot()
-        upper.setInput(source, output)
-        upper.setPosition(hou.Vector2(lane, top - ROW_STEP * 0.4))
         lower = network.createNetworkDot()
-        lower.setInput(upper)
+        if drawing.rounded(network):
+            lower.setInput(source, output)
+        else:
+            upper = network.createNetworkDot()
+            upper.setInput(source, output)
+            upper.setPosition(hou.Vector2(lane, top - ROW_STEP * 0.4))
+            lower.setInput(upper)
         lower.setPosition(hou.Vector2(lane, bottom + drawing.size(reader)[1] + ROW_STEP * 0.45))
         reader.setInput(index, lower)

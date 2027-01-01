@@ -4,13 +4,13 @@ just above it. A wire between two neighbour rows needs no lane."""
 
 class Lane:
     """The wires from one output that go down together, in the column of `anchor`: the
-    source, or of a reader. With a `place` the lane is left of that column,
-    because the names are on the right. 0 is the nearest place."""
+    source, or of a reader. With a `place` the lane is beside the items of that column,
+    `line`: left of them, or under them in a network that reads from left to right, because
+    the names are on the other side. 0 is the nearest place."""
 
-    def __init__(self, source, output, anchor, beside):
-        self.source, self.output, self.anchor = source, output, anchor
-        self.place = 0 if beside else None
-        self.under = False     # only one dot, just under the source
+    def __init__(self, source, output, anchor, line):
+        self.source, self.output, self.anchor, self.line = source, output, anchor, line
+        self.place = 0 if line else None
         self.readers = []      # [(reader, input index)], from top to bottom
 
 
@@ -33,8 +33,9 @@ def lanes(cells, wires):
             column, blocked = other, False
         if source_column == reader_column and not blocked:
             continue
+        line = [item for item, cell in cells.items() if cell[1] == column] if blocked else []
         lane = found.setdefault((source, output, column, blocked), Lane(
-            source, output, source if column == source_column else reader, blocked))
+            source, output, source if column == source_column else reader, line))
         lane.readers.append((reader, index))
     _spread([lane for lane in found.values() if lane.place is not None], cells)
     return list(found.values())
@@ -46,7 +47,7 @@ def rows(lane, cells):
 
 
 def _spread(beside, cells):
-    """Two lanes left of one column do not touch: the longer one is further left."""
+    """Two lanes beside one column do not touch: the longer one is further out."""
     taken = set()
     for lane in sorted(beside, key=lambda one: rows(one, cells)[1] - rows(one, cells)[0]):
         column = cells[lane.anchor][1]

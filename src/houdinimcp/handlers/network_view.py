@@ -80,7 +80,7 @@ def capture(path=None, paths=None, output=None):
     for source, port, reader, index, via in graph.wires(nodes):
         points = [drawing.out_point(source, port)] + \
             [dot.position() for dot in reversed(via)] + [drawing.in_point(reader, index)]
-        draw.line([at(point) for point in drawing.wire_line(points, curved)], fill=WIRE,
+        draw.line([at(point) for point in drawing.wire_line(points, network)], fill=WIRE,
                   width=max(1, int(scale / 30)), joint="curve")
     for dot in dots:
         x, y = at(dot.position())

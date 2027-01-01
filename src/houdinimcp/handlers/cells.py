@@ -9,9 +9,9 @@ from . import crossings
 from . import rows as row_rules
 
 
-def cells(items, wires, frame_of, results):
+def cells(items, wires, frame_of, results, vertical):
     """{item: (row, column)}. `wires` is a list of (source, output, reader, input
-    index).     `frame_of` gives the network box of an item or of a box: a box is one block, and no other item
+    index). `frame_of` gives the network box of an item or of a box: a box is one block, and no other item
     comes inside it. `results` are the Output nodes."""
     members = {None: []}
     for item in sorted(items, key=_natural):
@@ -21,7 +21,7 @@ def cells(items, wires, frame_of, results):
             if frame is None:
                 break
             member, frame = frame, frame_of(frame)
-    return _arranged(None, members, wires, results)
+    return _arranged(None, members, wires, results, vertical)
 
 
 def _natural(item):
@@ -30,10 +30,10 @@ def _natural(item):
             for part in re.split(r"(\d+)", item.name().lower())]
 
 
-def _arranged(frame, members, wires, results):
+def _arranged(frame, members, wires, results, vertical):
     """The cells of all the items in a box, at any depth."""
     blocks = members[frame]
-    inner = {block: _arranged(block, members, wires, results) if block in members
+    inner = {block: _arranged(block, members, wires, results, vertical) if block in members
              else {block: (0, 0)} for block in blocks}
     block_of = {item: block for block in blocks for item in inner[block]}
     heights = {block: 1 + max(row for row, _ in inner[block].values()) for block in blocks}
@@ -70,7 +70,7 @@ def _arranged(frame, members, wires, results):
                     for block in group for item, (inner_row, inner_column) in inner[block].items()}
 
         def drawn(column):
-            pieces = crossings.segments(spread(column), mine)
+            pieces = crossings.segments(spread(column), mine, vertical)
             return (crossings.count(pieces), float(abs(pieces[:, 2] - pieces[:, 0]).sum()),
                     len(pieces) ** 2)
 
