@@ -8,7 +8,7 @@ from .wire_dots import HANG_GAP, LANE_STEP
 
 TEXT_GAP = 0.5        # free space right of a name, and under a comment
 FRAME_SIDE = 0.6      # room for the border of a network box
-FRAME_TOP = 0.8       # room for its border and its title
+FRAME_TOP = 1.1       # room for its border and its title
 
 
 def positions(cells, lanes, frames, vertical):

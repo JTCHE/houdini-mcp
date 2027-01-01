@@ -1,59 +1,140 @@
 """The column of each block of a graph. The chain that ends in the main result is
-one straight line on the left. All that feeds it stands to its right, and what
-it feeds last stands furthest right, so the long wires nest and do not cross."""
+one straight line. A branch that joins it stands to its right, or to its left when
+fewer wires cross there, and a branch is laid out by the same rule."""
+
+# A branch goes left only when that removes more crossings than this.
+LEFT_FEEDER = 1.5
+LEFT_END = 0.5
+# The work of one search: pairs of wire pieces to compare, and layouts to try.
+PAIRS = 12_000_000
+TRIES = 250
 
 
-def columns(blocks, wires, main_input, results, row, heights, widths, ports_up):
+def columns(blocks, wires, main_input, results, row, heights, widths, drawn):
     """{block: column} for one connected graph. `wires` is a list of (source,
     reader) in the order of the inputs. `main_input` gives the source that a block stands
     under, if it is in this graph. `results` are the blocks that hold an Output node.
-    `ports_up` is true when the inputs are on the top side of a node, and false when they
-    are on its left side."""
+    `drawn` gives (crossings, width of the wires, pairs compared) for {block: column}."""
     readers = {block: [] for block in blocks}
     for source, reader in wires:
         readers[source].append(reader)
     chains = _chains(blocks, main_input, readers, results)
-    chain_of = {block: chain for chain in chains for block in chain}
+    chain_of = {block: number for number, chain in enumerate(chains) for block in chain}
     port = {}
-    for number, (source, reader) in enumerate(wires):
-        port.setdefault(source, -number if ports_up else number)
+    for number, (source, _) in enumerate(wires):
+        port.setdefault(source, number)
 
-    def parent(chain):
+    def parent(number):
         """The chain that this one joins, or the one it leaves when it is an end."""
+        chain = chains[number]
         if readers[chain[-1]]:
             return chain_of[max(readers[chain[-1]], key=row.get)]
-        return chain_of[main_input[chain[0]]] if chain[0] in main_input else None
+        return chain_of[main_input[chain[0]]] if chain[0] in main_input else 0
 
-    def span(chain):
-        """The rows that a chain takes, with the wire down to its last reader."""
-        last = max([row[block] + heights[block] - 1 for block in chain] +
-                   [row[reader] - 1 for block in chain for reader in readers[block]])
-        return row[chain[0]], last
-
-    beside = {id(chain): [] for chain in chains}
-    for chain in chains[1:]:
-        above, seen = parent(chain), {id(chain)}
-        while above is not None and above is not chains[0] and id(above) not in seen:
-            seen.add(id(above))
+    branches = {number: [] for number in range(len(chains))}
+    for number in range(1, len(chains)):
+        above, seen = parent(number), {number}
+        while above and above not in seen:
+            seen.add(above)
             above = parent(above)
-        joined = parent(chain) if above is chains[0] else chains[0]
-        beside[id(joined)].append(chain)
+        branches[0 if above else parent(number)].append(number)
+    taken = [_taken(chain, main_input, readers, row, heights, widths) for chain in chains]
 
-    column, taken = {}, {}
-    todo = [(chains[0], 0)]
-    while todo:
-        chain, start = todo.pop()
-        first, last = span(chain)
-        place = max([start] + [taken.get(line, 0) for line in range(first, last + 1)])
-        width = max(widths[block] for block in chain)
-        for line in range(first, last + 1):
-            taken[line] = place + width
-        for block in chain:
-            column[block] = place
-        nearest = sorted(beside[id(chain)], key=lambda one: (
-            span(one)[1], port.get(one[-1], 0), -row[one[0]], blocks.index(one[0])))
-        todo += [(one, place + width) for one in reversed(nearest)]
-    return column
+    def nearest(number):
+        chain = chains[number]
+        return (max(line for line, _ in taken[number]), port.get(chain[-1], 0),
+                -row[chain[0]], blocks.index(chain[0]))
+
+    for number in branches:
+        branches[number].sort(key=nearest)
+    order = [0]
+    for number in order:
+        order += branches[number]
+    left = set()
+
+    def placed():
+        place = _places(order, branches, left, taken)
+        return {block: place[number] for number, chain in enumerate(chains) for block in chain}
+
+    def cost(column):
+        crossed, width, pairs = drawn(column)
+        aside = sum(LEFT_FEEDER if readers[chains[number][-1]] else LEFT_END for number in left)
+        return (crossed + aside, crossed, round(width, 3)), pairs
+
+    best = placed()
+    lowest, pairs = cost(best)
+    tries = min(TRIES, PAIRS // max(pairs, 1))
+    better = True
+    while better and lowest[1]:
+        better = False
+        for change in _changes(order, branches, left):
+            if not tries or not lowest[1]:
+                return best
+            tries -= 1
+            undo = change()
+            column = placed()
+            now = cost(column)[0]
+            if now < lowest:
+                best, lowest, better = column, now, True
+            else:
+                undo()
+    return best
+
+
+def _changes(order, branches, left):
+    """Functions that each make one change, and return the function that undoes it."""
+    def turn(number):
+        left.symmetric_difference_update({number})
+        return lambda: left.symmetric_difference_update({number})
+
+    def move(siblings, place, target):
+        siblings.insert(target, siblings.pop(place))
+        return lambda: siblings.insert(place, siblings.pop(target))
+
+    for number in order[1:]:
+        yield lambda: turn(number)
+    for number in order:
+        siblings = branches[number]
+        for place in range(len(siblings)):
+            for target in dict.fromkeys((0, place - 1, len(siblings) - 1)):
+                if 0 <= target != place:
+                    yield lambda: move(siblings, place, target)
+
+
+def _taken(chain, main_input, readers, row, heights, widths):
+    """The (row, column) cells of a chain that stands in column 0, with the wire down to
+    its last reader and the wire down to its first block."""
+    found = {(line, column) for block in chain for column in range(widths[block])
+             for line in range(row[block], row[block] + heights[block])}
+    first, last = row[chain[0]], row[chain[-1]] + heights[chain[-1]]
+    if chain[0] in main_input:
+        above = main_input[chain[0]]
+        first = min(first, row[above] + heights[above])
+    last = max([last] + [row[reader] for block in chain for reader in readers[block]])
+    return found | {(line, 0) for line in range(first, last)}
+
+
+def _places(order, branches, left, taken):
+    """The column of each chain. A branch is placed as one piece, in the nearest free
+    columns right or left of the chain that it joins."""
+    filled, offset = {}, {0: 0}
+    for number in reversed(order):
+        cells = set(taken[number])
+        for branch in branches[number]:
+            shape = filled.pop(branch)
+            if branch in left:
+                shift, step = -1 - max(column for _, column in shape), -1
+            else:
+                shift, step = 1 - min(column for _, column in shape), 1
+            while any((line, column + shift) in cells for line, column in shape):
+                shift += step
+            offset[branch] = shift
+            cells.update((line, column + shift) for line, column in shape)
+        filled[number] = cells
+    for number in order:
+        for branch in branches[number]:
+            offset[branch] += offset[number]
+    return offset
 
 
 def _chains(blocks, main_input, readers, results):

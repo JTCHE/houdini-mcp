@@ -4,7 +4,7 @@ just above it. A wire between two neighbour rows needs no lane."""
 
 class Lane:
     """The wires from one output that go down together, in the column of `anchor`: the
-    source, or a reader further right. With a `place` the lane is left of that column,
+    source, or of a reader. With a `place` the lane is left of that column,
     because the names are on the right. 0 is the nearest place."""
 
     def __init__(self, source, output, anchor, beside):
@@ -24,8 +24,12 @@ def lanes(cells, wires):
         bottom, reader_column = cells[reader]
         if bottom - top < 2:
             continue
-        column = max(source_column, reader_column)
-        blocked = not standing[column].isdisjoint(range(top + 1, bottom))
+        # Down the right one of the two columns, or the left one when only that is free.
+        passed = range(top + 1, bottom)
+        column, other = max(source_column, reader_column), min(source_column, reader_column)
+        blocked = not standing[column].isdisjoint(passed)
+        if blocked and standing[other].isdisjoint(passed):
+            column, blocked = other, False
         if source_column == reader_column and not blocked:
             continue
         lane = found.setdefault((source, output, column, blocked), Lane(

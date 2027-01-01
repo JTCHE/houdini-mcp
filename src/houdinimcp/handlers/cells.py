@@ -5,12 +5,13 @@ import math
 import re
 
 from . import columns as column_rules
+from . import crossings
 from . import rows as row_rules
 
 
-def cells(items, wires, frame_of, results, ports_up):
-    """{item: (row, column)}. `wires` is a list of (source, reader, input index).
-    `frame_of` gives the network box of an item or of a box: a box is one block, and no other item
+def cells(items, wires, frame_of, results, vertical):
+    """{item: (row, column)}. `wires` is a list of (source, output, reader, input
+    index).     `frame_of` gives the network box of an item or of a box: a box is one block, and no other item
     comes inside it. `results` are the Output nodes."""
     members = {None: []}
     for item in sorted(items, key=_natural):
@@ -20,7 +21,7 @@ def cells(items, wires, frame_of, results, ports_up):
             if frame is None:
                 break
             member, frame = frame, frame_of(frame)
-    return _arranged(None, members, wires, results, ports_up)
+    return _arranged(None, members, wires, results, vertical)
 
 
 def _natural(item):
@@ -29,27 +30,27 @@ def _natural(item):
             for part in re.split(r"(\d+)", item.name().lower())]
 
 
-def _arranged(frame, members, wires, results, ports_up):
+def _arranged(frame, members, wires, results, vertical):
     """The cells of all the items in a box, at any depth."""
     blocks = members[frame]
-    inner = {block: _arranged(block, members, wires, results, ports_up) if block in members
+    inner = {block: _arranged(block, members, wires, results, vertical) if block in members
              else {block: (0, 0)} for block in blocks}
     block_of = {item: block for block in blocks for item in inner[block]}
     heights = {block: 1 + max(row for row, _ in inner[block].values()) for block in blocks}
     widths = {block: 1 + max(column for _, column in inner[block].values()) for block in blocks}
 
     def rank(wire):
-        source, reader, index = wire
+        _, _, reader, index = wire
         row, column = inner[block_of[reader]][reader]
         return column, row, index
 
-    entering = sorted((wire for wire in wires if wire[1] in block_of and
-                       block_of.get(wire[0]) != block_of[wire[1]]), key=rank)
+    entering = sorted((wire for wire in wires if wire[2] in block_of and
+                       block_of.get(wire[0]) != block_of[wire[2]]), key=rank)
     main = {}
-    for source, reader, _ in entering:
+    for source, _, reader, _ in entering:
         main.setdefault(block_of[reader], block_of.get(source))
     joined = _without_loops(blocks, [(block_of[source], block_of[reader])
-                                     for source, reader, _ in entering if source in block_of])
+                                     for source, _, reader, _ in entering if source in block_of])
     # A main input from another box, or from a loop, gives no column here.
     main = {block: source for block, source in main.items() if (source, block) in joined}
     ends = {block_of[item] for item in results if item in block_of}
@@ -60,11 +61,22 @@ def _arranged(frame, members, wires, results, ports_up):
             continue
         inside = [wire for wire in joined if wire[0] in group]
         row = row_rules.rows(group, inside, heights)
-        column = column_rules.columns(group, inside, main, ends, row, heights, widths,
-                                      ports_up)
-        for block in group:
-            for item, (inner_row, inner_column) in inner[block].items():
-                found[item] = (row[block] + inner_row, right + column[block] + inner_column)
+        mine = [wire for wire in wires if block_of.get(wire[0]) in row
+                and block_of.get(wire[2]) in row]
+
+        def spread(column):
+            first = min(column.values())
+            return {item: (row[block] + inner_row, column[block] - first + inner_column)
+                    for block in group for item, (inner_row, inner_column) in inner[block].items()}
+
+        def drawn(column):
+            pieces = crossings.segments(spread(column), mine, vertical)
+            return (crossings.count(pieces), float(abs(pieces[:, 2] - pieces[:, 0]).sum()),
+                    len(pieces) ** 2)
+
+        column = column_rules.columns(group, inside, main, ends, row, heights, widths, drawn)
+        for item, (item_row, item_column) in spread(column).items():
+            found[item] = (item_row, right + item_column)
         # An empty column between two graphs.
         right = 2 + max(column for _, column in found.values())
     loose = [item for item in blocks if item not in found and item not in members]

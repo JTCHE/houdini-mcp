@@ -78,7 +78,7 @@ def box(item):
         return [left, bottom, max(right, left + len(lines[0]) * CHARACTER), top + LINE]
     # The type label sits above the name, in a smaller font.
     text_width = max(max(len(line) for line in lines) * CHARACTER,
-                     len(item.type().description()) * CHARACTER * 0.85)
+                     len(item.type().description()) * CHARACTER * 0.95)
     return [left, min(bottom, top - LINE * len(lines)), right + 0.1 + text_width,
             top + TYPE_LABEL]
 

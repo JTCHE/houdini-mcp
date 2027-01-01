@@ -4,15 +4,16 @@ Layout shelf tool, which imports this module and calls `run`.
 The graph alone decides the result, so each network has one layout, and a second run
 changes nothing. An artist reads it like this:
 
-1. The chain that ends in the main result is one straight line on the left.
+1. The chain that ends in the main result is one straight line.
 2. A node sits below its inputs, in the column of its main input, the first one.
-3. All that feeds a chain stands to its right, and ends one row above its reader.
-4. A source that is read further down stands further right: the wires nest.
+3. A branch stands to the right of the chain that it joins, one row above its reader. It
+   stands to the left when fewer wires cross there.
+4. A source that is read further down stands further out: the wires nest.
 5. A long wire goes straight down in its own lane, and a dot turns it into its reader.
 6. A network box is one block, and no other node comes inside it.
 7. Graphs that are not joined stand side by side, the largest first, with a gap.
 
-cells gives the row (rows) and the column (columns) of each node, lanes the way of
+cells gives the row (rows) and the column (columns, crossings) of each node, lanes the way of
 each long wire, spacing the distances, and routing the dots.
 """
 import hou
@@ -24,7 +25,7 @@ from . import lanes as lane_rules
 # The node types that hold the result of a network.
 RESULTS = ("output", "subnetconnector", "suboutput", "usdrender_rop", "usd_rop")
 FRAME_MARGIN = 0.25      # between the names and the border of a network box
-FRAME_TITLE = 0.4        # room for its title above the nodes
+FRAME_TITLE = 0.7        # room for its title above the nodes
 
 
 def layout(parent=None, nodes=None, rewire=None):
@@ -83,7 +84,7 @@ def _plan(network, nodes):
         and all(reader.path() in by_path for dot in rest[-1] for reader in graph.readers(dot))]
     vertical = drawing.vertical(network)
     cells = cell_rules.cells(
-        nodes, [(source, reader, index) for source, _, reader, index, _ in wires],
+        nodes, [wire[:4] for wire in wires],
         lambda item: item.parentNetworkBox(),
         [node for node in nodes if isinstance(node, hou.Node)
          and node.type().name().split("::")[0] in RESULTS], vertical)
