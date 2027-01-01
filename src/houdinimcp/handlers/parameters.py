@@ -263,7 +263,7 @@ def set_parameters(node_path, parameters, follow_reference=False, allow_live_cac
     }
 
 
-def press_button(node_path, parm_name, cook_after=True):
+def press_button(node_path, parm_name):
     """Press a button parameter, and report what the node says after it.
 
     A button starts work that fails later and in silence — a cache write, a

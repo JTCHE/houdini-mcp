@@ -255,7 +255,7 @@ def _grouped(notes):
     return {"count": len(notes), "by_kind": kinds}
 
 
-def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
+def execute_code(code, file=None, globals=None, args=None,
                  timeout=None):
     """Run Python inside Houdini and report what it printed.
 
@@ -402,9 +402,3 @@ def evaluate_expression(expression, language="hscript"):
     else:
         val = hou.hscriptExpression(expression)
     return {"expression": expression, "result": str(val), "language": language}
-
-
-def get_env_variable(name):
-    """Get a Houdini environment variable ($HIP, $JOB, etc.)."""
-    val = hou.getenv(name)
-    return {"name": name, "value": val}

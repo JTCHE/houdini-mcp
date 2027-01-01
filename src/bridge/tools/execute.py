@@ -16,70 +16,47 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
 PARAMS = {
     "source": "The code: Python, HScript, an expression or VEX, as mode says.",
     "language": 'expression: "hscript" or "python".',
-    "name": 'env: the Houdini variable to read, for example "HIP".',
-    "file": 'A Python file to run instead of source, as from a shell: __file__ is its '
-            'path, __name__ is "__main__", args are in sys.argv[1:]. The text travels once.',
+    "file": 'A Python file to run instead of source, as from a shell: __name__ is "__main__", '
+            "args are in sys.argv[1:].",
     "globals": 'Names that exist before the script runs, for example {"radius": 2.0}.',
     "args": "file: the values of sys.argv[1:].",
-    "timeout": "The seconds the script may run. Past it, the script stops where it is, "
-               "the answer says where, and what it changed stays.",
-    "background": "python: return at once with a job id and let the script run. Read it "
-                  "with mode job. Sent while other work runs, it waits for its turn. Until "
-                  "it ends, calls without background are refused.",
-    "job": "job: the job id that background returned, here or in render or batch.",
-    "wait": "job: the most seconds to wait for the job to end. The answer comes when it "
-            "ends or when the wait is over, with what it printed so far.",
+    "timeout": "The seconds the script may run. Past it the script stops, and what it changed "
+               "stays.",
+    "background": "python: return at once with a job id. Sent while other work runs, it waits "
+                  "for its turn, and does not run when that work failed. Until it ends, calls "
+                  "without background are refused.",
+    "job": "job: the job id from execute, render or batch.",
+    "wait": "job: the most seconds to wait for the end.",
 }
 
 
 def tool(source: str = None, mode: str = "python", language: str = "hscript",
-         name: str = None, file: str = None, globals: Dict[str, Any] = None,
+         file: str = None, globals: Dict[str, Any] = None,
          args: List[str] = None, timeout: float = 30.0, background: bool = False,
          job: str = None, wait: float = 0.0) -> str:
-    """Run code in Houdini, with the full `hou` module. A call that breaks a rule
-    is refused, and says what to do instead.
+    """Run code in Houdini, with the full `hou` module, for what no other tool
+    covers. A call that breaks a rule is refused, and says what to do instead.
 
-    Use it for what no other tool covers, and to confirm an API in the live
-    session, for example `print(dir(hou.Node))`. The code runs with the rights
-    of the Houdini process: it can write files, delete nodes and quit Houdini.
-
-    Do not use it to build a network: one batch of node_edit create, connect
-    and parm_set is also one round trip, and each step reports its errors.
-    `hou.Node.inputs()` skips network dots and gives the node behind them; use
-    `inputConnections()` and `inputItem()` for the real wiring before you
+    Prefer a named tool: each reports the errors of its steps. A write in code can
+    change nothing, or change another node: read `write_warnings`. If you write the
+    same script twice, say in feedback that its tool is missing.
+    `hou.Node.inputs()` skips network dots: read `inputConnections()` before you
     rewire or delete.
 
-    Prefer a named tool when one exists. A write in code to a parameter that
-    holds an expression, that is disabled or hidden, or whose range clamps the
-    value changes nothing, and a write to a channel reference changes another
-    node. The answer lists each such write in `write_warnings`; read it. If you
-    write the same script twice, the named tool for it is missing: say so in
-    the feedback at the end of the session.
-
     mode:
-        "python"     — run `source` as Python. Returns stdout and stderr, and
-                       keeps them when the script raises. Print what you want
-                       to see: the value of the last line does not come back.
-        "hscript"    — run `source` as an HScript command.
-        "expression" — evaluate `source` as an expression. `language` is
-                       "hscript" or "python".
-        "vex_check"  — compile `source` as VEX and report the errors. Nothing
-                       runs.
-        "env"        — read the Houdini variable `name`, for example "HIP".
-        "job"        — the state of the background job `job`: queued, running,
-                       with what it printed so far, or done or failed,
-                       with its result.
-                       `wait` waits for the end, up to that many seconds.
+      "python" — returns what the script printed, also when it raises. The value of
+          the last line does not come back.
+      "hscript" — an HScript command.
+      "expression" — the value of an expression.
+      "vex_check" — compile VEX and report the errors. Nothing runs.
+      "job" — the state of a background job, what it printed, and its result.
 
-    Use `file` for a script that you run again with other values. Houdini
-    answers nothing while a script runs: for long work, such as a sweep, use
-    `background` with a large `timeout`. session action='interrupt' stops it.
-    A job that you send while another one runs starts when that one ends, and
-    does not run when that one failed.
+    Houdini answers nothing while a script runs: give long work `background` and
+    a large `timeout`. session action 'interrupt' stops it.
     """
     if mode == "job":
         return jobs.report(job, wait)
-    params = {"source": source, "mode": mode, "language": language, "name": name,
+    params = {"source": source, "mode": mode, "language": language,
               "file": file, "globals": globals, "args": args,
               "timeout": timeout if mode == "python" else None}
     if background:

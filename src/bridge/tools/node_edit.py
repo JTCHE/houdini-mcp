@@ -9,18 +9,19 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "items": "A list of items for a repeated action, each a dictionary with the keys of "
-             "one call. An argument outside items is the default for each one.",
-    "path": "The node to change. material_builder: the shader to move into the builder. "
-            "layout: the network. delete: a node, a sticky note or a "
-            "network box.",
-    "parent_path": "create, wrangle, note, material_builder: the network that gets the new "
-                   "node.",
-    "node_type": 'create: the node type, for example "box" or "attribwrangle".',
-    "name": "create, wrangle, material_builder: the name of the new node. take: the name of a new take.",
-    "position": "create, move, note: [x, y] on the canvas.",
-    "parameters": "create: values to set on the new node, by parameter name.",
-    "destination_path": "copy, move: the network to put the nodes in.",
+    "items": "A list of dictionaries, each with the arguments of one call. An argument "
+             "outside items is the default for each one.",
+    "path": "The node to change, or the network for layout and split. insert: a node that "
+            "exists, in place of node_type. material_builder: a shader to move into the new "
+            "builder, with its upstream nodes. wrangle: the wrangle to write into.",
+    "parent_path": "create, wrangle, note, material_builder: the network that gets the node.",
+    "node_type": "create, insert: the node type.",
+    "name": "create, insert, wrangle, material_builder: the name; without it, the name that "
+            "Houdini gives. take: the new take.",
+    "position": "move, note: [x, y] on the canvas. create: leave it out, the node places "
+                "itself.",
+    "parameters": "create, insert: {name: value} to set on the new node.",
+    "destination_path": "copy, move: the network that gets the nodes.",
     "new_name": "rename: the new name.",
     "display": "flags: the display flag.",
     "render": "flags: the render flag, which is not the display flag.",
@@ -28,25 +29,22 @@ PARAMS = {
     "color": "color, note, box: [r, g, b] from 0 to 1.",
     "code": "wrangle: the VEX snippet.",
     "material_type": 'material_builder: "karma" (default) or "materialx".',
-    "material_path": "assign_material: the material node.",
+    "material_path": "assign_material: the material.",
     "take_name": "take: the take to make current.",
-    "input_path": "create: the node that feeds the new node. It saves a connect call and "
-                  "places the node under its input. insert: the node whose output wires "
-                  "get the new node.",
+    "input_path": "create, wrangle: the node to wire into input 0. insert: the node whose "
+                  "output wires get the new node.",
     "reader": "insert: only the wires into this node. place_chain: the node that the chain "
               "feeds.",
-    "input_index": "place_chain: the input of reader that the chain feeds.",
-    "stages": 'split: {"stage name": ["node", ...]}, the nodes of `path` for each subnet.',
-    "code_file": "wrangle: read the VEX from this file, so a long snippet travels once.",
-    "replace": 'wrangle: edit the snippet in place, a list of {"old": ..., "new": ...}. '
-               "Each old must appear exactly once.",
-    "paths": "copy: the nodes to copy. delete: the nodes to delete together. layout: place "
-             "only these nodes. place_chain: the chain, in order. box: the nodes to put in "
-             "the box.",
-    "force": "delete: delete a node that still feeds a node that stays.",
-    "suffix": "copy: text added to the name of each copy.",
-    "names": "copy: a new name for each source, by source path or name.",
-    "text": "note: the text of the note. box: the comment of the box.",
+    "input_index": "place_chain: the input of reader.",
+    "stages": 'split: {"stage name": ["node", ...]}.',
+    "code_file": "wrangle: read the VEX from this file.",
+    "replace": 'wrangle: edit the snippet, a list of {"old": ..., "new": ...}. Each old must '
+               "appear exactly once.",
+    "paths": "copy, delete, layout, box: the nodes. place_chain: the chain, in order.",
+    "force": "delete: also delete a node that still feeds a node that stays.",
+    "suffix": "copy: text added to each name.",
+    "names": "copy: {source path or name: new name}.",
+    "text": "note: the text. box: the title, one to three words.",
 }
 
 
@@ -64,106 +62,44 @@ def tool(mode: str = "create",
          names: Dict[str, str] = None, text: str = None, force: bool = None,
          reader: str = None, input_index: int = None,
          stages: Dict[str, List[str]] = None) -> str:
-    """Change the nodes in a network. One item, or a list in one undo group.
+    """Change the nodes in a network: one item, or a list in one undo group.
 
-    Use it to build a network. Then use parm_set for the values, and connect
-    for the wires. Without `name` a node keeps the name that Houdini gives. A
-    create that breaks a house rule of the user gives `house_rule` in its
-    result.
+    Do not compute positions. New nodes place themselves the way the user lays
+    out a graph: under their input, in its network box, and a node of the user
+    only moves to make room. Each result lists the nodes that moved, and first
+    the `layout_problems` that the call caused.
 
-    Do not compute positions: create with input_path, insert and place_chain
-    place the nodes the way the user lays out a graph, move a node of the user
-    only down to make room, and return every node that moved with its old and
-    new position. A node that lies in the area of a network box goes into
-    that box, and a new node outside every box goes into the box of its
-    input; `boxes` says what happened. The layout faults that a call caused
-    come first in its result, as `layout_problems`, the first few of them.
+    mode:
+      "create" — a node in any kind of network. `also_made` names the nodes that
+          the creation script of the type made next to it.
+      "delete" — nodes, dots, sticky notes or network boxes.
+      "copy" — a set of nodes with the wires between them; a wire from outside
+          the set stays. `copies` maps each source to its copy.
+      "move" — to another network, or to a position on the canvas.
+      "rename" — give `new_name`.
+      "flags" — display, render, bypass.
+      "color" — the color of a node.
+      "layout" — lay out `paths` on a grid. Without `paths` every node of the
+          network `path` moves, also the nodes that the user placed by hand.
+      "insert" — put a node on every wire from `input_path` into `reader`, or into
+          every reader.
+      "place_chain" — wire `paths` into an input of `reader` and place them as a
+          side chain. Wire a side result into the node that reads it, not through
+          the pass-through ports of a chain.
+      "split" — move nodes of a SOP network into one subnet for each stage, joined
+          by OUT_ Nulls and Object Merges. It rewrites the node paths in
+          parameters, expressions and VEX, and lists those it could not resolve.
+      "wrangle" — make a wrangle in `parent_path`, or change the VEX of `path`. A
+          Gas Field Wrangle writes only the fields that its `exportlist` names.
+      "material_builder" — a material builder with the default shaders, or around
+          the shader `path`, whose name it takes.
+      "assign_material" — to an object or a Material SOP.
+      "take" — make a take, or make one current.
+      "current_network" — the network that the editor shows.
+      "note" — a sticky note. Put notes here, never in a node comment.
+      "box" — a network box around nodes.
 
-    Do not use it to set parameters: parm_set does that, and it reports a write
-    that had no effect.
-
-    mode, and the arguments that each mode reads:
-        "create"           — node_type, parent_path, name, position,
-                             parameters, input_path. The same in every kind
-                             of network: SOP, LOP, COP, VOP, TOP, CHOP, ROP.
-                             `also_made` names the nodes that the creation
-                             script of the type made next to it.
-        "delete"           — path or paths: nodes, dots, sticky notes or
-                             network boxes. A node that still feeds a node
-                             outside paths is refused, with the list of its
-                             readers, unless force=true.
-        "copy"             — paths (or path), destination_path, suffix,
-                             names. Copies a set of nodes with the wires
-                             between them; a wire from outside the set goes to
-                             the same node. suffix is added to each name, or
-                             names maps a source path or name to a new name.
-                             Returns `copies`, each source path with the path
-                             of its copy: use that map, never the order of a
-                             list. Without destination_path the copies go to
-                             the right of the sources.
-        "move"             — path with destination_path to put it in another
-                             network, or path with position to move it on the
-                             canvas.
-        "rename"           — path, new_name.
-        "flags"            — path, display, render, bypass. The display flag
-                             and the render flag are different flags.
-        "color"            — path, color as [r, g, b] from 0 to 1.
-        "layout"           — path: lay out the children of that network
-                             with the user's Smart Layout shelf tool (the same
-                             code): one row per input depth, each node under
-                             its first input, other inputs in the columns to
-                             the right. Give `paths` to lay out only
-                             those nodes. Without it the whole network moves,
-                             including the nodes the user placed by hand, and
-                             the result says so.
-        "insert"           — node_type (or path of a node), input_path, and
-                             reader: put the node on every wire from
-                             input_path into reader (all streams of a Vellum
-                             chain), or into every reader. The nodes below
-                             move down only by the room it needs.
-        "place_chain"      — paths (in order), reader, input_index: wire the
-                             chain into that input and place it as a side
-                             chain, its own column right of the reader, last
-                             node one row above it. Wire a side result into
-                             the node that really reads it, not through
-                             pass-through ports of a chain.
-        "split"            — path (a SOP network) and stages: move the nodes
-                             of each stage into a subnet of that name. Each
-                             result that another stage reads gets an OUT_
-                             Null, and each reader an IN_ Object Merge.
-                             Node paths in parameters, expressions and VEX
-                             code are rewritten for the new places. Returns
-                             each rewrite and each path it could not
-                             resolve. Undo puts it back in one step.
-        "wrangle"          — parent_path with code to make a wrangle, or path
-                             with code to write into one. code_file reads the
-                             code from a file, so a long snippet travels once.
-                             replace edits a snippet in place: a list of
-                             {"old": ..., "new": ...}, and each `old` must
-                             appear exactly once.
-                             A Gas Field Wrangle writes only the fields that
-                             its `exportlist` names.
-        "material_builder" — parent_path, name, material_type ("karma" or
-                             "materialx"): a material builder with the
-                             default shaders. Give path (a shader) instead
-                             to move that shader and its upstream nodes
-                             into a new builder: it feeds the surface,
-                             volume or displacement output by its type, and
-                             the builder takes the shader's name, so the
-                             Material Library entries still match.
-        "assign_material"  — path (an object, or a Material SOP), material_path.
-        "take"             — name to make a take, or take_name to select one.
-        "current_network"  — path: what the network editor shows.
-        "note"             — parent_path, text, position, color: a sticky
-                             note. Without position it goes to the right of
-                             the nodes. Notes go here, never in a node
-                             comment.
-        "box"              — paths, text, color: a network box around those
-                             nodes, with text as its title: one to three
-                             words. A longer text is refused.
-
-    Returns JSON. Houdini adds a numeric suffix when a name is already used, so
-    read the path in the result and use that path from then on. Never look the
-    node up again by the name you asked for.
+    Use the path in the result from then on: Houdini adds a number to a name
+    that is in use.
     """
     return call_json("node_edit", locals())

@@ -2,7 +2,7 @@
 
 import hou
 
-from . import find, layout, nodes, placement
+from . import find, new_nodes, nodes, placement, wire_dots
 from . import parameters as parameters_handler
 
 
@@ -30,7 +30,7 @@ def insert_node(source_path, node_type=None, path=None, reader_path=None, name=N
         made = nodes.create_node(node_type, source.parent().path(), name, position=[0, 0])
         node = hou.node(made["path"])
     node.setUserData(placement.MADE, "1")
-    result = layout.insert(node, source, reader, output)
+    result = new_nodes.insert(node, source, reader, output)
     result["moved"].pop(node.path(), None)
     report = {"path": node.path(), "source": source.path(), "rewired": result["rewired"]}
     report.update(placement.moves_report(result["moved"]))
@@ -46,10 +46,10 @@ def place_chain(paths, reader_path, input_index=0):
     reader = find.node(reader_path)
     for node in chain:
         node.setUserData(placement.MADE, "1")
-    result = layout.place_chain(chain, reader, input_index)
+    moved = new_nodes.place_chain(chain, reader, input_index)
     report = {"chain": [node.path() for node in chain], "reader": reader.path(),
               "input": input_index}
-    report.update(placement.moves_report(result["moved"]))
+    report.update(placement.moves_report(moved))
     return report
 
 
@@ -83,12 +83,12 @@ def connect_nodes_batch(connections):
     made = {node.path(): node for node in ends
             if isinstance(node, hou.Node) and node.userData(placement.MADE)}
     if made:
-        moved = layout.place(list(made.values()))
+        moved = new_nodes.place(list(made.values()))
         report["placed_again"] = list(made)
         others = {path: move for path, move in moved.items() if path not in made}
         report.update({"moved_" + key: value for key, value in placement.moves_report(others).items()})
     # A new wire that runs down a column past its nodes hangs on dots left of it.
-    layout.hang_long_wires([hou.node(result["dst"]) for result in results])
+    wire_dots.hang_long_wires([hou.node(result["dst"]) for result in results])
     return report
 
 

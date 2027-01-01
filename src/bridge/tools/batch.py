@@ -15,47 +15,27 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "operations": 'The steps, in order. Each is {"tool": "<tool name>", "params": {...}}, '
-                  "with the arguments that the tool takes on its own. Any tool of this "
-                  'server except batch. Add "id": "name" to a step, and a later step can '
-                  'write "$name" (or "$name/child") for the node path that step returned.',
-    "background": "Return at once with a job id. Sent while other work runs, the batch "
-                  "waits for its turn. Read it with execute mode 'job'.",
+    "operations": 'The steps, in order: {"tool": "<tool name>", "params": {...}}, any tool but '
+                  'batch. Give a step "id": "name", and a later step can write "$name" or '
+                  '"$name/child" for the node path that it returned.',
+    "background": "Return at once with a job id for execute mode 'job'. The batch waits behind "
+                  "a job that runs, and does not run when that job failed. Its pictures come "
+                  "back as paths.",
 }
 
 
 def tool(operations: List[Dict[str, Any]], background: bool = False) -> list[Image | str]:
-    """Run several Houdini tools in one call.
+    """Run several tools in one call and one undo group: build a whole network in
+    one round trip. Nothing can branch on a result; only a path passes on, by
+    `id`.
 
-    Use it to build a network: many nodes, their wires and their parameters go
-    in one round trip and one undo group, and a person can undo the whole thing
-    with one keystroke.
+    Every step is checked before any step runs, and a step that fails undoes the
+    steps before it. The error names the step.
 
-    Do not use it when a later step needs to read what an earlier step made.
-    The list runs without you in the middle, so nothing can branch on a result.
-    A path is the exception: give a step an `id`, and a later step writes
-    "$<id>" where it needs the path of the node that step made. So a network of
-    default node names (box1, attribwrangle3) needs no guess of the name.
-
-    A failed batch changes nothing. Every step is checked before any step
-    runs, and a step with a wrong argument stops the batch. A step that fails
-    as it runs stops the list, and the steps before it are undone. A step whose
-    item failed is a failed step, and so is a parameter write that did not
-    apply. The error names the index of the step and its error.
-
-    Returns JSON with one result for each operation, in the order of the
-    operations, and the picture of every capture step.
-
-    A batch that works cooks the display node of each SOP network that it
-    touched: `check` gives its point and primitive counts, and the touched
-    nodes that have errors. Read it before you build on the result.
-
-    A capture step with no `output` writes to a file of its own, so one batch
-    can hold several captures.
-
-    To line up any call behind a job that runs, put it in a batch with
-    `background=true`. It does not run when that job failed. The pictures of a
-    background batch do not come back, only their paths.
+    Returns one result for each step, the picture of each capture step, and
+    `check`: the cooked point and primitive counts of each display node that the
+    batch touched, and the nodes with errors. Read it before you build on the
+    result.
     """
     from . import validate
 

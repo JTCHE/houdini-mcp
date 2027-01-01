@@ -1,12 +1,11 @@
-"""Render nodes: make one, read or start it, and follow its progress."""
+"""Render nodes: read or start one, and follow its progress."""
 from . import unknown_mode
-from ..handlers import nodes, playblast, rendering
+from ..handlers import playblast, rendering
 
 MUTATES = True
 
 
-def run(path=None, mode="start", frame_range=None, render_type="opengl", name=None,
-        parent_path="/out", output_path=None, res_scale=None, wait=False, reference=None,
+def run(path=None, mode="start", frame_range=None, output_path=None, res_scale=None, wait=False, reference=None,
         background=False, movie=None, fps=None, backdrop=None, camera=None, rop=None,
         resolution=None, review_png=False):
     options = {"frame_range": frame_range, "output_path": output_path, "movie": movie,
@@ -24,8 +23,6 @@ def run(path=None, mode="start", frame_range=None, render_type="opengl", name=No
         return rendering.get_render_progress(path)
     if mode == "settings":
         return rendering.get_render_settings(path)
-    if mode == "create":
-        return nodes.create_node(render_type, parent_path, name)
     if mode == "stats":
         return rendering.render_stats(output_path) or {
             "path": output_path, "note": "This image has no husk:render_stats."}

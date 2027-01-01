@@ -9,7 +9,7 @@ before go to the front of the result.
 """
 import hou
 
-from . import boxes, layout
+from . import boxes, faults as layout_faults
 from ..rules import saved_networks
 
 
@@ -82,7 +82,7 @@ class Watch:
     def _note(self, network):
         if network is None or network.path() in self.networks or not network.isEditable():
             return
-        faults = set(layout.problems(network))
+        faults = set(layout_faults.problems(network))
         self.networks[network.path()] = (network, _state(network), faults)
         saved_networks.touch(network.path(), faults)
 
@@ -109,7 +109,7 @@ class Watch:
                     if line:
                         placed.append(line)
             touched = [item for item in new | changed if not isinstance(item, hou.NetworkBox)]
-            found = [fault for fault in layout.problems(network, touched, finished=False)
+            found = [fault for fault in layout_faults.problems(network, touched, finished=False)
                      if fault not in old_faults] if touched else []
             if found:
                 faults[path] = found

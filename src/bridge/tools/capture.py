@@ -15,61 +15,50 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempot
                               openWorldHint=False)
 
 PARAMS = {
-    "node": "The node to look at. It gets the display flag for the picture, and the flag "
-            "goes back after. The picture shows its network. Without `frame`, the view also "
-            "frames it.",
+    "node": "The node to draw: the picture shows its network, and frames it without `frame`. "
+            "network: the network to draw.",
     "output": "The file to write. Without it, a temporary file.",
-    "camera": "The camera node to look through. On a LOP network, a USD camera prim. "
-              "sheet and movie: a camera object node.",
-    "direction": 'The view axis: "top", "front", "left", "right", "back", "bottom" or '
-                 '"persp".',
-    "shading": 'One of "smooth", "smooth_wire", "flat", "wireframe".',
-    "renderer": 'The Hydra renderer of a viewer on a LOP network, for example "Karma CPU". '
-                "An unknown name lists the ones available.",
-    "frame": 'What to frame the view on: "selection", "all", or a node path (the box of '
-             "what that node cooked).",
+    "camera": "The camera to look through: a camera object, or on a LOP network a USD camera "
+              "prim. sheet, movie: a camera object.",
+    "direction": '"top", "front", "left", "right", "back", "bottom" or "persp".',
+    "shading": '"smooth", "smooth_wire", "flat" or "wireframe".',
+    "renderer": 'The Hydra renderer on a LOP network, for example "Karma CPU". An unknown '
+                "name lists the ones available.",
+    "frame": 'What to frame: "selection", "all", or a node path.',
     "target": "[x, y, z]: the point that the view turns around.",
     "look_from": "[x, y, z]: the point that the view looks from.",
     "radius": "The distance between target and look_from.",
-    "fill": "How much of the picture the framed thing takes: 0.9 leaves air around it, "
-            "1.0 fills it.",
-    "frame_range": "flipbook and movie: [start, end].",
-    "frames": 'One frame, a list, or {"start": 1, "end": 10, "step": 2}: one picture for '
-              "each. sheet: the frames of the tiles. The playbar goes back after.",
-    "resolution": "[width] or [width, height] in pixels. In a viewer the height follows "
-                  "the shape of the view, so the picture is not stretched. movie: [width] "
-                  "takes the height from the shape of `camera`.",
-    "azimuth": "Degrees around the up axis, around what the view frames. 0 looks from the "
-               "front. Nothing is added to the scene.",
-    "elevation": "Degrees above the ground, with azimuth. 30 with azimuth 45 is a "
-                 "three-quarter view.",
+    "fill": "How much of the picture the framed thing takes, up to 1.0.",
+    "frame_range": "flipbook, movie: [start, end].",
+    "frames": 'One frame, a list, or {"start": 1, "end": 10, "step": 2}: one picture for each. '
+              "sheet: the frames of the tiles.",
+    "resolution": "[width] or [width, height] in pixels. The height follows the shape of the "
+                  "view.",
+    "azimuth": "Degrees around the up axis. 0 looks from the front.",
+    "elevation": "Degrees above the ground, with azimuth.",
     "start": "sheet: the first frame. Without it, the current frame.",
-    "step": "sheet: the frames between tiles. Over 2 hides movement and gives a warning.",
+    "step": "sheet: the frames between tiles. Over 2 hides movement.",
     "count": "sheet: how many tiles, when frames is not given.",
     "columns": "sheet: tiles in each row.",
     "tile_width": "sheet: the width of each tile in pixels.",
-    "background": "sheet and movie: the grey of the background, 0-255. Smoke reads best on "
-                  "mid grey.",
+    "background": "sheet, movie: the grey of the background, 0-255.",
     "reference": "sheet: a picture file to put in the first tile, to compare.",
-    "color_by": "sheet and movie: colour the points by this attribute, blue at the low end "
-                "of color_range and red at the high end. A vector uses its length.",
+    "color_by": "sheet, movie: colour the points by this attribute, blue at the low end of "
+                "color_range and red at the high end. A vector uses its length.",
     "color_range": "[low, high] for color_by. Without it, [0, 1].",
-    "fps": "movie, and flipbook to an .mp4: frames per second.",
-    "contour": "sheet: a step. Colour by the fraction of the value over the step, so the "
-               "lines of equal value show, for example the shells of a distance field.",
-    "slab": '[axis, thickness], for example ["z", 0.1]: draw only the points in a thin cut '
-            "through the middle, so the inside of a solid cloud shows.",
-    "vectors": "sheet: a scale. Draw a line along the color_by vector from up to about 3000 "
-               "points. An empty result is an error.",
-    "azimuths": "sheet: a list of angles; each frame is drawn from each angle.",
+    "fps": "movie, flipbook to an .mp4: frames per second.",
+    "contour": "sheet: a step. Draw the lines of equal value of color_by, for example the "
+               "shells of a distance field.",
+    "slab": '[axis, thickness], for example ["z", 0.1]: draw only a thin cut through the '
+            "middle.",
+    "vectors": "sheet: a scale. Draw the color_by vector as a line from the points.",
+    "azimuths": "sheet: draw each frame from each of these angles. One frame and 8 angles is a "
+                "turntable.",
     "bounds": "sheet: [xmin, ymin, zmin, xmax, ymax, zmax], the box to frame.",
-    "paths": "network: the items to frame in the network editor.",
-    "settle": "Seconds that a renderer such as Karma draws before each picture. Karma "
-              "starts from noise: 20 to 30 gives a clean frame. With frames or in flipbook "
-              "mode it renders a sequence through the viewport, with no husk and no render "
-              "license.",
-    "force_update": "Update the viewer before the picture, when Houdini is in Manual update "
-                    "mode (window_state.update_mode).",
+    "paths": "network: the items to frame. Without it, all.",
+    "settle": "Seconds that a renderer such as Karma draws before each picture: 20 to 30 gives "
+              "a clean frame. It needs no husk and no render license.",
+    "force_update": "Update the viewer first, when Houdini is in Manual update mode.",
 }
 
 # A picture larger than this goes back as a path, because the message that
@@ -97,87 +86,39 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
          vectors: float = None, settle: float = None,
          azimuths: List[float] = None, bounds: List[float] = None,
          paths: List[str] = None, force_update: bool = False) -> list[Image | str]:
-    """Make a picture of the scene, or of the network editor, and look at it.
+    """Make a picture of the scene, or of the network editor, and look at it. Do
+    it before you report that a task is done: numbers do not tell you that a
+    result looks wrong. For a final picture, use render.
 
-    Use it to confirm your own work: numbers in a node do not tell you that the
-    result looks wrong. Use it before you report that a task is done.
-
-    Do not use it for a final picture: render does that through a ROP.
-
-    The viewer of the user does not change. A capture with no argument grabs
-    that viewer as it is: renderer, camera and 2D pan and zoom. Any argument
-    that changes the view (node, camera, direction, shading, renderer, frame,
-    the aim and orbit arguments, quad) draws in a private floating viewer that
-    starts from the view of the user and closes after. In a minimized window
-    the private viewer draws every picture. Flags and the playbar go back
-    after. Nothing here changes the scene for good.
-
-    A picture that is almost one colour comes back with a warning that names
-    the likely causes and the next call. An argument that the mode does not
-    read is an error.
+    With no argument it grabs the viewer of the user as it is. Any argument that
+    changes the view draws in a private viewer that closes after: the viewer, the
+    flags and the playbar of the user do not change.
 
     mode:
-        "viewport" — the viewport as it is now.
-        "quad"     — four pictures: top, front, right and perspective.
-        "camera"   — through the camera node at `camera`.
-        "flipbook" — a sequence over `frame_range` [start, end]. Returns the
-                     path of the files, not a picture. With an `output` that
-                     ends in .mp4 it is a playblast: a movie for the user,
-                     and a contact sheet of it for you. Link the movie in
-                     your reply for each version. It draws at `fps`,
-                     through `camera`, smooth shaded, with no guides, and with
-                     fire and smoke as the viewport shows them. Save the
-                     scene first: a hidden Houdini loads the file from disk,
-                     draws the movie with its own viewport and closes, so
-                     the call works from any session and nothing shows on
-                     the screen. For many movies of a heavy scene, a session
-                     with action='start_gui' loads it once.
-        "sheet"    — `node` at many frames on one picture, a tile for each
-                     frame with its number, all from one camera that does not
-                     move. Frames: `frames`, or `count` frames from `start`
-                     (the current frame) at `step` (1). A step over 2 hides
-                     movement and gives a warning: look at a short range at
-                     step 1. `reference` is a picture to put first, to
-                     compare. `columns`, `tile_width` set the grid. The
-                     frames cook in order, forward, and the result gives
-                     the cook seconds of each one.
-                     `azimuths` (a list of angles) draws each frame from
-                     each angle: one frame and 8 angles is a turntable.
-                     `bounds` [xmin, ymin, zmin, xmax, ymax, zmax] is the
-                     box to frame, for example the hands only.
-        "movie"    — `node` over `frames` or `frame_range` (the playbar
-                     range) as an MP4 at `fps` and `resolution`, through
-                     `camera` when given. Returns the path; open it in a
-                     player.
-        "network"  — a drawing of the network `node` from the scene data:
-                     node colors, flags, names, comments, path text, dots,
-                     network boxes, sticky notes, and the wires in the wire
-                     style of the network (straight or rounded, Shift+S).
-                     `paths` are the items to frame (default all). It does
-                     not touch the screen and works without a window.
-        sheet and movie draw with an OpenGL ROP, with or without a window,
-        over a flat grey `background`. To see where a point attribute lives, use
-        "sheet" with one frame and `color_by`, with `contour`, `slab` or
-        `vectors`.
+      "viewport" — one picture of the viewport.
+      "quad" — four pictures: top, front, right and perspective.
+      "camera" — through `camera`.
+      "flipbook" — a sequence over `frame_range`. Returns the files. With an
+          `output` that ends in .mp4 it is a playblast: a movie with fire and
+          smoke as the viewport shows them, and a contact sheet for you. Save the
+          scene first: a hidden Houdini loads the file from disk. For many movies
+          of a heavy scene, session action 'start_gui' loads it once.
+      "sheet" — `node` at many frames on one picture, from one fixed camera, with
+          the cook seconds of each frame. Look at a short range at step 1. With
+          one frame and `color_by`, it shows where a point attribute lives.
+      "movie" — `node` over `frames` or `frame_range` as an MP4.
+      "network" — a drawing of the network `node`: nodes, names, flags, wires,
+          dots, boxes and notes. It needs no window.
 
-    A Houdini with no window has no viewport, and there an OpenGL ROP draws
-    the picture from the same arguments over a grey background, in other
-    colours than the viewport: fire clips to yellow. It runs in a new hython, so
-    the scene gets no camera and no ROP. To judge a look, use a flipbook to an
-    .mp4, or a session with action='start_gui'.
+    sheet and movie draw with an OpenGL ROP, and so does every mode in a Houdini
+    with no window. Its colours are not those of the viewport: fire clips to
+    yellow. To judge a look, use a flipbook to an .mp4.
 
-    Aim the view with `frame` and `fill`, with `target`, `look_from` and
-    `radius`, with `direction`, with `azimuth` and `elevation`, or with
-    `camera`.
-
-    Returns the picture, plus JSON with the state of the window: the frame, the
-    open file, the selection, the network in front, the update mode, the view
-    of the user (camera, renderer, 2D window, OCIO display and view), and which nodes carry the
-    display, the render and the template flag. A picture that does not change
-    after an edit is almost always a display flag on another node.
-
-    Houdini without a GUI has no viewport: then the result says so and names
-    the next action.
+    Returns the picture, and the state of the window: frame, file, selection,
+    update mode, the view of the user, and the nodes with the display, render
+    and template flags. A picture that does not change after an edit is almost
+    always a display flag on another node. A picture that is almost one colour
+    comes back with the likely causes.
     """
     result = call("capture", locals(),
                   timeout=300.0 + (settle or 0) * 1.5 * _count(frames)

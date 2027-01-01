@@ -4,7 +4,7 @@ these to a window of the user only after the caller attached to it by name."""
 READ_TOOLS = ("capture", "console", "docs", "geometry_inspect", "node_inspect",
               "scene_overview", "session", "stage_inspect")
 READ_MODES = {
-    "execute": ("env", "job", "vex_check"),
+    "execute": ("job", "vex_check"),
     "hda": ("list", "get", "sections", "section_get"),
     "pdg": ("status", "workitems"),
     "playbar": ("get",),

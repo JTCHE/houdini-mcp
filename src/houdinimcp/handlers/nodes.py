@@ -3,7 +3,7 @@ import difflib
 
 import hou
 
-from . import find, layout, placement
+from . import drawing, find, placement
 from . import parameters as parameters_handler
 from ..rules import house
 
@@ -209,7 +209,7 @@ def copy_nodes(paths, destination_path=None, suffix=None, names=None):
 
     if network == sources[0].parent():
         xs = [node.position()[0] for node in sources]
-        shift = hou.Vector2(max(xs) - min(xs) + layout.COLUMN_STEP, 0.0)
+        shift = hou.Vector2(max(xs) - min(xs) + drawing.COLUMN_STEP, 0.0)
         for node in sources:
             copies[node.path()].setPosition(node.position() + shift)
     report = {"copies": {path: copy.path() for path, copy in copies.items()},

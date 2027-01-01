@@ -1,6 +1,6 @@
 """Where a node goes on the canvas: the layout code, by node path."""
 
-from . import find, layout
+from . import faults, find, layout, new_nodes
 
 
 def layout_problems(path):
@@ -8,9 +8,9 @@ def layout_problems(path):
     in one slot, where one name covers the other. A position alone does not
     show that; this is what a picture of the network editor would show."""
     network = find.node(path)
-    faults = layout.problems(network)
-    return {"path": path, "nodes": len(network.children()), "count": len(faults),
-            "problems": faults}
+    found = faults.problems(network)
+    return {"path": path, "nodes": len(network.children()), "count": len(found),
+            "problems": found}
 
 
 def layout_children(node_path="/obj", paths=None):
@@ -24,14 +24,14 @@ def layout_children(node_path="/obj", paths=None):
     if paths:
         items = [find.item(path) for path in paths]
         node = items[0].parent()
-        result = layout.layout(nodes=items)
+        moved = layout.layout(nodes=items)
         report = {"path": node.path(), "laid_out": len(items)}
     else:
-        result = layout.layout(node)
+        moved = layout.layout(node)
         report = {"path": node.path(), "laid_out": "every node in this network",
                   "warning": "Every node moved, and that includes the nodes that the user "
                              "placed by hand. Give `paths` to move only your own nodes."}
-    report.update(moves_report(result["moved"]))
+    report.update(moves_report(moved))
     return report
 
 
@@ -58,7 +58,7 @@ def place_nodes(nodes):
     """
     for node in nodes:
         node.setUserData(MADE, "1")
-    moved = layout.place(nodes)
+    moved = new_nodes.place(nodes)
     for node in nodes:
         moved.pop(node.path(), None)
     return moves_report(moved)

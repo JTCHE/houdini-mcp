@@ -36,6 +36,7 @@ def build() -> list:
     for name in sorted(module.name for module in pkgutil.iter_modules(__path__)):
         module = importlib.import_module(f"{__name__}.{name}")
         tool = Tool.from_function(_guarded(name, module.tool), name=name,
+                                  description=inspect.cleandoc(module.tool.__doc__),
                                   annotations=module.ANNOTATIONS)
         # An argument that the tool does not take is refused, not dropped: a
         # dropped filter returns everything and reads as a filter that matched.

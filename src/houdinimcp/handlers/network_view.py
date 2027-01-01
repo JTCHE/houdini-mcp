@@ -10,7 +10,7 @@ import os
 import hou
 from PIL import Image, ImageDraw, ImageFont
 
-from . import layout, viewport
+from . import drawing, graph, viewport
 
 MARGIN = 1.0        # network units around the drawn items
 WIDTH = 1600        # target picture width in pixels
@@ -50,7 +50,7 @@ def capture(path=None, paths=None, output=None):
     if not shown:
         raise ValueError(f"{network.path()} is empty: nothing to draw.")
 
-    extents = [layout.box(item) if isinstance(item, hou.Node) else layout._shape(item)
+    extents = [drawing.box(item) if isinstance(item, hou.Node) else drawing.shape(item)
                for item in shown]
     x0, y0 = min(e[0] for e in extents) - MARGIN, min(e[1] for e in extents) - MARGIN
     x1, y1 = max(e[2] for e in extents) + MARGIN, max(e[3] for e in extents) + MARGIN
@@ -58,13 +58,13 @@ def capture(path=None, paths=None, output=None):
     width, height = int((x1 - x0) * scale), int((y1 - y0) * scale)
     picture = Image.new("RGB", (width, height), BACKGROUND)
     draw = ImageDraw.Draw(picture)
-    font = ImageFont.load_default(size=max(8, int(layout.LINE * scale * 0.8)))
+    font = ImageFont.load_default(size=max(8, int(drawing.LINE * scale * 0.8)))
 
     def at(point):
         return ((point[0] - x0) * scale, (y1 - point[1]) * scale)
 
     def rect(item):
-        left, bottom, right, top = layout._shape(item)
+        left, bottom, right, top = drawing.shape(item)
         return [at((left, top)), at((right, bottom))]
 
     for item in boxes:
@@ -76,14 +76,14 @@ def capture(path=None, paths=None, output=None):
         draw.multiline_text(at((item.position()[0] + 0.1, item.position()[1] + item.size()[1]
                                 - 0.1)), item.text(), fill=(20, 20, 20), font=font)
 
-    curved = layout.rounded(network)
-    for source, port, reader, index, via in layout._wires(nodes):
-        points = [layout._out_point(source, port)] + \
-            [layout._pos(dot) for dot in reversed(via)] + [layout._in_point(reader, index)]
-        draw.line([at(point) for point in layout.wire_line(points, curved)], fill=WIRE,
+    curved = drawing.rounded(network)
+    for source, port, reader, index, via in graph.wires(nodes):
+        points = [drawing.out_point(source, port)] + \
+            [dot.position() for dot in reversed(via)] + [drawing.in_point(reader, index)]
+        draw.line([at(point) for point in drawing.wire_line(points, curved)], fill=WIRE,
                   width=max(1, int(scale / 30)), joint="curve")
     for dot in dots:
-        x, y = at(layout._pos(dot))
+        x, y = at(dot.position())
         radius = max(2, scale * 0.07)
         draw.ellipse([x - radius, y - radius, x + radius, y + radius], fill=WIRE)
 
@@ -105,14 +105,14 @@ def capture(path=None, paths=None, output=None):
         if _flag(node, "isRenderFlagSet"):
             draw.rectangle([right - quarter, (top + bottom) / 2 if _flag(
                 node, "isDisplayFlagSet") else top, right, bottom], fill=FLAGS["render"])
-        draw.text((right + 0.1 * scale, top - layout.LINE * scale), node.type().description(),
+        draw.text((right + 0.1 * scale, top - drawing.LINE * scale), node.type().description(),
                   fill=PATH_TEXT, font=font)
-        # _text_lines gives the name, the shown comment lines, then the path text.
+        # text_lines gives the name, the shown comment lines, then the path text.
         comments = len(node.comment().splitlines()) if node.comment() and \
             node.isGenericFlagSet(hou.nodeFlag.DisplayComment) else 0
-        for number, line in enumerate(layout._text_lines(node)):
+        for number, line in enumerate(drawing.text_lines(node)):
             color = TEXT if number == 0 else COMMENT if number <= comments else PATH_TEXT
-            draw.text((right + 0.1 * scale, top + number * layout.LINE * scale), line,
+            draw.text((right + 0.1 * scale, top + number * drawing.LINE * scale), line,
                       fill=color, font=font)
 
     output = os.path.abspath(output or viewport.new_file("mcp_network", ".png"))

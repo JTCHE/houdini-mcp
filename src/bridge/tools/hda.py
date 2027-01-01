@@ -8,17 +8,15 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "node_type": 'get, sections, section_get, section_set: the asset type, as list names '
-                 'it, for example "labs::edge_damage::1.0", or with its category, '
-                 '"Sop/labs::edge_damage::1.0".',
+    "node_type": "get, sections, section_get, section_set: the asset type as list names it, "
+                 'for example "labs::edge_damage::1.0" or "Sop/labs::edge_damage::1.0".',
     "category": 'list: keep one node category, for example "Sop".',
     "file_path": "install, uninstall, reload: the .hda file. create: the file to write.",
-    "node_path": "update: the node to save into its asset. create: the subnet to make an "
-                 "asset from.",
-    "name": "create: the type name of the new asset.",
-    "label": "create: the name that the TAB menu shows.",
+    "node_path": "update: the node to save into its asset. create: the subnet.",
+    "name": "create: the type name.",
+    "label": "create: the name in the TAB menu.",
     "section_name": 'section_get, section_set: the section, for example "PythonModule".',
-    "content": "section_set: the text to write into the section.",
+    "content": "section_set: the text.",
 }
 
 
@@ -27,29 +25,16 @@ def tool(mode: str = "list", node_type: str = None, category: str = None,
          label: str = None, section_name: str = None, content: str = None) -> str:
     """Read and change Houdini digital assets.
 
-    Use it when a node type comes from a .hda file: to find the file, to load a
-    new one, or to read the scripts and the help inside it.
-
-    Do not use it for the parameters of one node in the scene: node_inspect
-    does that.
-
     mode:
-        "list"        — the installed assets. `category` filters, for example
-                        "Sop".
-        "get"         — the definition of `node_type`: the file, the version
-                        and the tools.
-        "install"     — load the .hda file at `file_path` into the session.
-        "uninstall"   — unload the .hda file at `file_path`.
-        "reload"      — read the .hda file at `file_path` again, after an edit
-                        on disk.
-        "update"      — save the node at `node_path` back into its asset.
-        "create"      — make an asset from the subnet at `node_path`, with
-                        `name`, `label` and `file_path`.
-        "sections"    — the section names inside `node_type`.
-        "section_get" — the text of `section_name`, for example "PythonModule".
-        "section_set" — write `content` into `section_name`.
-
-    Returns JSON. "install" and "uninstall" change every node of that type in
-    the session.
+      "list" — the installed assets.
+      "get" — a definition: the file, the version and the tools.
+      "install" — load a .hda file. It changes every node of its types.
+      "uninstall" — unload a .hda file. It changes every node of its types.
+      "reload" — read a .hda file again, after an edit on disk.
+      "update" — save a node back into its asset.
+      "create" — make an asset from a subnet.
+      "sections" — the section names of an asset.
+      "section_get" — the text of a section.
+      "section_set" — write a section.
     """
     return call_json("hda", locals(), timeout=120.0)

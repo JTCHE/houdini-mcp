@@ -23,7 +23,7 @@ def _one(mode, item):
         return parameters.set_parameter(item["path"], item["parm"], item["value"], follow, live)
     if mode == "press":
         return parameters.press_button(item["path"], item["parm"])
-    if mode in ("expression", "keyframe", "keyframes"):
+    if mode in ("expression", "keyframes"):
         return _with_notes(item, _written(mode, item))
     if mode == "delete_keyframe":
         return animation.delete_keyframe(item["path"], item["parm"], item["frame"])
@@ -35,12 +35,7 @@ def _one(mode, item):
         return parameters.link_parameters(item["src_path"], item["src_parm"],
                                           item["path"], item["parm"])
     if mode == "spare":
-        specs = item.get("parameters") or [{
-            key: given for key, given in (
-                ("name", item["name"]), ("label", item.get("label")),
-                ("type", item.get("parm_type")), ("default", item.get("default")),
-                ("expression", item.get("expression"))) if given is not None}]
-        return spares.add_spare_parameters(item["path"], specs)
+        return spares.add_spare_parameters(item["path"], item["parameters"])
     if mode == "chop_export":
         return chops.export_chop_to_parm(item["chop_path"], item["channel_name"],
                                          item["path"], item["parm"])
@@ -59,13 +54,10 @@ def _written(mode, item):
     if mode == "expression":
         return parameters.set_expression(item["path"], item["parm"], item["expression"],
                                     item.get("language", "hscript"))
-    keys = [item] if mode == "keyframe" else item["keyframes"]
     parm = find.parm(item["path"], item["parm"])
     if not item.get("allow_live_cache") and any(
-            cache.unticks_load_from_disk(parm, key["value"]) for key in keys):
+            cache.unticks_load_from_disk(parm, key["value"]) for key in item["keyframes"]):
         raise ValueError(parameters.refused_live_cache())
-    if mode == "keyframe":
-        return animation.set_keyframe(item["path"], item["parm"], item["frame"], item["value"])
     return animation.set_keyframes(item["path"], item["parm"], item["keyframes"])
 
 

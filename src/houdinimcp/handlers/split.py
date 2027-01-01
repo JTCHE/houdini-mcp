@@ -6,7 +6,7 @@ import re
 
 import hou
 
-from . import find, layout
+from . import drawing, find, layout
 
 # A relative node path in a parameter or in code: ../name, ../../a/b, ./name.
 RELATIVE = re.compile(r"(?<![\w.$/])((?:\.\./)+|\./)([A-Za-z_][\w.-]*(?:/[\w.-]+)*)")
@@ -138,7 +138,7 @@ def split(network_path, stages):
                 name = f"OUT_{source}" + (f"_{output}" if output else "")
                 out = subnets[here].createNode("null", name)
                 out.setInput(0, feed, output)
-                out.setPosition(feed.position() - hou.Vector2(0, layout.ROW_STEP))
+                out.setPosition(feed.position() - hou.Vector2(0, drawing.ROW_STEP))
                 outs[key] = out
                 report["out_nulls"].append(out.path())
             feed, output = outs[key], 0
@@ -153,7 +153,7 @@ def split(network_path, stages):
                 {"path": merge.path(), "reads": merge.parm("objpath1").eval()})
         node_at(reader).setInput(index, merges[key])
         if there is None:
-            merges[key].setPosition(node_at(reader).position() + hou.Vector2(0, layout.ROW_STEP))
+            merges[key].setPosition(node_at(reader).position() + hou.Vector2(0, drawing.ROW_STEP))
 
     for name, parm, raw in references:
         holder = node_at(name)

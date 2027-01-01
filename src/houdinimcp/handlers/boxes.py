@@ -3,7 +3,7 @@ every item that is not a member, so a node that lies in the area of a box but
 is not in it draws behind the box, while its position looks right."""
 import hou
 
-from . import layout
+from . import drawing
 
 MARGIN = 0.3   # room between a node and the edge of the box that grows to hold it
 
@@ -18,8 +18,8 @@ def adopt(node, new):
     frames = list(node.parent().networkBoxes())
     if not frames:
         return None
-    shape = layout._shape(node)
-    covering = [frame for frame in frames if layout._overlap(shape, layout._shape(frame))]
+    shape = drawing.shape(node)
+    covering = [frame for frame in frames if drawing.overlap(shape, drawing.shape(frame))]
     if covering:
         frame = min(covering, key=_area)
     elif new and isinstance(node, hou.Node):
@@ -30,13 +30,13 @@ def adopt(node, new):
             return f"{node.name()} is in no network box: neither its place nor its inputs are"
     else:
         return None
-    left, bottom, right, top = layout._shape(frame)
+    left, bottom, right, top = drawing.shape(frame)
     grown = [min(left, shape[0] - MARGIN), min(bottom, shape[1] - MARGIN),
              max(right, shape[2] + MARGIN), max(top, shape[3] + MARGIN)]
     if not covering:
         blocker = next((other for other in list(node.parent().children()) + frames
                         if other not in (node, frame) and other.parentNetworkBox() != frame
-                        and layout._overlap(grown, layout._shape(other))), None)
+                        and drawing.overlap(grown, drawing.shape(other))), None)
         if blocker is not None:
             return (f"{node.name()} is in no network box: the box of its inputs "
                     f"{_title(frame)!r} would cover {blocker.name()} if it grew to hold it")

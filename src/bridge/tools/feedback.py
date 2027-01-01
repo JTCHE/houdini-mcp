@@ -21,37 +21,28 @@ AREAS = ("Bridge", "Plugin", "Docs", "Onboarding", "Tools")
 PRIORITIES = ("P1", "P2", "P3")
 
 PARAMS = {
-    "title": "A short sentence that says the problem, for example "
-             "'Parameter writes report success they did not achieve'.",
-    "kind": '"issue" for a thing that fails or costs round trips, "feature" for a thing that '
-            "is missing.",
+    "title": "A short sentence that says the problem.",
+    "kind": '"issue": it fails or costs round trips. "feature": it is missing.',
     "area": "Where the fix goes: Bridge, Plugin, Docs, Onboarding or Tools.",
     "priority": "P1: a wrong result with no error. P2: it costs round trips. P3: polish.",
-    "tool_name": "The tool, and its mode if it has one, for example 'parm_set' or "
-            "'geometry_inspect mode attributes'.",
-    "happened": "What the tool did. Give the call and the result, cut to what matters.",
+    "tool_name": "The tool and its mode.",
+    "happened": "The call and the result, cut to what matters.",
     "expected": "What the tool must do instead.",
-    "proposed_fix": "The change you propose. Prefer a mode or an argument on a tool that exists "
-                    "to a new tool.",
+    "proposed_fix": "Prefer a mode or an argument on a tool that exists to a new tool.",
 }
 
 
 def tool(title: str, kind: str, area: str, priority: str, tool_name: str, happened: str,
          expected: str, proposed_fix: str) -> str:
-    """Report one problem with these tools: a call that failed, a result you
-    had to work around, a thing you wrote in execute because no tool did it.
+    """Report one problem with these tools: a call that failed, a result you had to
+    work around, a script you wrote because no tool did it. One call for each
+    problem. Name the general shape behind it: "no tool reads the values of a
+    volume", not "pyro needs a density check".
 
-    Use it when a tool costs you a retry or a script, at the time it happens or
-    at the end of the work. Send one call for each problem. Judge the tools,
-    not the Houdini work. Name the general shape behind the problem: "no tool
-    reads the values of a volume", not "pyro needs a density check".
-
-    Do not put the person's file paths, names, or scene content in the report.
-    The tool replaces the home folder with "~", but it cannot find the rest.
-
-    Returns a link to a GitHub issue that is filled in. Give the link to the
-    person: they read the issue and submit it. When the server has a feedback
-    folder, the tool writes the report there and returns the file path.
+    Do not put the file paths, names or scene content of the person in the
+    report. Returns a link to a GitHub issue that is filled in: give it to the
+    person, who submits it. With a feedback folder on the server, it writes the
+    report there.
     """
     for name, value, allowed in (("kind", kind, KINDS), ("area", area, AREAS),
                                  ("priority", priority, PRIORITIES)):

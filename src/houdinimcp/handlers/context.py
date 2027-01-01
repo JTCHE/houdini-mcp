@@ -122,35 +122,6 @@ def upstream(path, depth=None):
     return report
 
 
-def explain_node(path):
-    """Get a human-readable explanation of a node: type, parms, connections."""
-    node = find.node(path)
-    node_type = node.type()
-    parms = []
-    for parm in node.parms():
-        if parm.isAtDefault():
-            continue
-        parms.append({
-            "name": parm.name(),
-            "label": parm.parmTemplate().label(),
-            "value": str(parm.eval()),
-        })
-    inputs = []
-    for connection in node.inputConnections():
-        inputs.append({"index": connection.inputIndex(), **wire_source(connection)})
-    outputs = [{"path": out.path(), "type": out.type().name()} for out in node.outputs()]
-    return {
-        "path": node.path(),
-        "type": node_type.name(),
-        "label": node_type.description(),
-        "category": node_type.category().name(),
-        "non_default_parms": parms,
-        "inputs": inputs,
-        "outputs": outputs,
-        "comment": node.comment(),
-    }
-
-
 def get_scene_summary():
     """Get a high-level summary of the entire scene."""
     root = hou.node("/")

@@ -10,7 +10,7 @@ import json
 
 import hou
 
-from ..handlers import layout
+from ..handlers import faults as layout_faults
 from . import house, overrides
 
 # network path -> its layout faults before the first change since the last save
@@ -62,7 +62,7 @@ def faults():
         network = hou.node(path)
         if network is None:
             continue
-        lines = [line for line in layout.problems(network) if line not in before]
+        lines = [line for line in layout_faults.problems(network) if line not in before]
         missing = _no_output(network)
         if missing:
             lines.append(missing)

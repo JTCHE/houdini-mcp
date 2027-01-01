@@ -27,46 +27,30 @@ CATEGORY_TO_DIR = {
 ANNOTATIONS = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 
 PARAMS = {
-    "query": 'Words to search, for example "copy to points". Returns the hits with their '
-             "page paths.",
-    "page": 'A page path from a hit, for example "nodes/sop/copytopoints". A loose name or '
-            "a sidefx.com address also works.",
-    "node": 'A node path in the scene, for example "/obj/geo1/attribwrangle1", or a node '
-            'type name, for example "mountain". Returns the page of that node type.',
-    "category": 'query: keep the search inside one folder, for example "nodes/sop", '
-                '"vex/functions" or "hom/hou". node with a type name: the context, for '
-                'example "sop" or "lop".',
-    "limit": "query: how many hits come back.",
-    "build": 'The Houdini build to read, for example "21.0.829". Default: the build of the '
-             "attached session, then $HFS, then the newest build on this machine.",
-    "section": 'Read only the part of a page under one heading, for example "Quick renders '
-               'and flipbooks". A long page lists its headings.',
-    "part": "A long page comes in parts of about 20,000 characters: 2, 3 and so on read "
-            "the next ones.",
+    "query": 'Words to search, for example "copy to points". Returns hits with their pages.',
+    "page": 'A page from a hit, for example "nodes/sop/copytopoints", a loose name, or a '
+            "sidefx.com address.",
+    "node": 'A node path in the scene, or a node type name such as "mountain".',
+    "category": 'query: search inside one folder, for example "nodes/sop", "vex/functions" or '
+                '"hom/hou". node with a type name: the context, for example "sop".',
+    "limit": "query: how many hits.",
+    "build": 'The Houdini build, for example "21.0.829". Default: the attached session, else '
+             "the newest on this machine.",
+    "section": "Read only the part of a page under this heading.",
+    "part": "A long page comes in parts: 2, 3 and so on read the next ones.",
 }
 
 
 def tool(query: str = None, page: str = None, node: str = None,
          category: str = None, limit: int = 5, build: str = None,
          section: str = None, part: int = 1) -> str:
-    """Read the official Houdini documentation.
+    """Read the Houdini documentation of the build on this machine. Read the page
+    before you use a node, parameter, VEX function or HOM call that you have not
+    confirmed in this session: names change between releases, and a wrong one
+    often fails without a message. Do not answer from memory.
 
-    This is the authority on every node, parameter, VEX function and HOM call.
-    Read the page before you use an API that you have not confirmed in this
-    session: names and enum members change between Houdini releases, and a
-    wrong one often fails without a message.
-
-    Do not answer from memory, and do not read sidefx.com yourself.
-
-    The pages come from the Houdini install on this machine, so they match the
-    build exactly. The first search on a build indexes it once, which takes a
-    few seconds; the index stays on disk. A page read never waits for it.
-
-    Give exactly one of `query` (search), `page` (read a page from a hit) or
-    `node` (the page of a node type). A node path is the only input that needs
-    Houdini.
-
-    Returns markdown for a page, JSON for a search.
+    Give exactly one of `query`, `page` or `node`. Returns markdown for a page,
+    JSON for a search.
     """
     given = [name for name, value in
              (("query", query), ("page", page), ("node", node)) if value]

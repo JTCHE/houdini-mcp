@@ -4,16 +4,6 @@ import hou
 from . import find
 
 
-def set_keyframe(node_path, parm_name, frame, value):
-    """Set a keyframe on a parameter at a specific frame."""
-    parm = find.parm(node_path, parm_name)
-    key = hou.Keyframe()
-    key.setFrame(frame)
-    key.setValue(value)
-    parm.setKeyframe(key)
-    return {"path": node_path, "parm": parm_name, "frame": frame, "value": value}
-
-
 def set_keyframes(node_path, parm_name, keyframes):
     """Set multiple keyframes on a parameter.
 

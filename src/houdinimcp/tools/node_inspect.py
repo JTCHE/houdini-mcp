@@ -70,8 +70,6 @@ def _one(path, mode, parm, include_all_parms, object_name, field_name, channel, 
         return vex.get_wrangle_code(path)
     if mode == "upstream":
         return context.upstream(path, depth)
-    if mode == "explain":
-        return context.explain_node(path)
     if mode == "channels":
         if channel or start is not None or end is not None:
             return chops.get_chop_data(path, channel, start, end)
