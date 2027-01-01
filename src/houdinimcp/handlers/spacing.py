@@ -8,6 +8,9 @@ from .wire_dots import HANG_GAP, LANE_STEP
 
 TEXT_GAP = 0.5        # free space right of a name, and under a comment
 FRAME_SIDE = 0.6      # room for the border of a network box
+LINE_LANE = 0.4       # from the top of a line to its first lane, in a network that reads
+                      # from left to right
+LINE_LANE_STEP = 0.25
 FRAME_TOP = 1.1       # room for its border and its title
 
 
@@ -16,7 +19,7 @@ def positions(cells, lanes, frames, vertical):
     sets of items that stand in one network box."""
     edges = [_edges(frame, cells) for frame in frames]
     if not vertical:
-        return _from_left_to_right(cells, edges)
+        return _from_left_to_right(cells, edges, lanes)
     extents = {item: _extent(item) for item in cells}
     lowest = _rows(cells, extents, edges)
     left = _columns(cells, extents, edges, lanes)
@@ -26,6 +29,11 @@ def positions(cells, lanes, frames, vertical):
 def lane_offset(lane):
     """How far left of its column a lane stands."""
     return HANG_GAP + LANE_STEP * lane.place
+
+
+def line_offset(lane):
+    """How far above its line a lane stands, in a network that reads from left to right."""
+    return LINE_LANE + LINE_LANE_STEP * lane.place
 
 
 def _extent(item):
@@ -89,11 +97,16 @@ def _snapped(distance):
     return math.ceil(distance * 10 - 0.01) / 10
 
 
-def _from_left_to_right(cells, edges):
+def _from_left_to_right(cells, edges, lanes):
     """A VOP or a Copernicus network: the same cells, turned. The nodes differ in height."""
     sizes = {item: drawing.box(item) for item in cells}
     sizes = {item: (box[2] - box[0], box[3] - box[1]) for item, box in sizes.items()}
     across, down = {0: 0.0}, {0: 0.0}
+    room = {}
+    for lane in lanes:
+        if lane.place is not None:
+            line = cells[lane.anchor][1]
+            room[line] = max(room.get(line, 0.0), line_offset(lane))
     for row in range(1, 1 + max(row for row, _ in cells.values())):
         width = max((sizes[item][0] for item, cell in cells.items() if cell[0] == row - 1),
                     default=0.0)
@@ -102,7 +115,7 @@ def _from_left_to_right(cells, edges):
     for column in range(1, 2 + max(column for _, column in cells.values())):
         height = max((sizes[item][1] for item, cell in cells.items() if cell[1] == column - 1),
                      default=0.0)
-        down[column] = down[column - 1] - height - TEXT_GAP - FRAME_TOP * sum(
+        down[column] = down[column - 1] - height - TEXT_GAP - room.get(column, 0.0) - FRAME_TOP * sum(
             (first == column) + (end == column - 1) for _, _, first, end in edges)
     # A position is the lower left corner, and the tops of one line stand level.
     return {item: (across[row], down[column] - drawing.size(item)[1])

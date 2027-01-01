@@ -16,6 +16,8 @@ changes nothing. An artist reads it like this:
 cells gives the row (rows) and the column (columns, crossings) of each node, lanes the way of
 each long wire, spacing the distances, and routing the dots.
 """
+from collections import Counter
+
 import hou
 
 from . import drawing, graph, routing, spacing
@@ -29,9 +31,9 @@ FRAME_TITLE = 0.7        # room for its title above the nodes
 
 
 def layout(parent=None, nodes=None, rewire=None):
-    """Lay out every node of the network `parent`, or only `nodes`. Their top left
-    corner stays. A sticky note moves with the node nearest to it, and a network box fits
-    around its nodes again. With `rewire`, only these nodes can get or lose a dot.
+    """Lay out every node of the network `parent`, or only `nodes`. Most nodes of a
+    tidy network stay, or else its top left corner. A sticky note moves with the node
+    nearest to it, and a network box fits around its nodes again. With `rewire`, only these nodes can get or lose a dot.
     Returns {"moved": {path: [old, new]}, "rewired": [the nodes that got or lost a
     dot, and cook again]}."""
     nodes = _items(parent) if nodes is None else [
@@ -82,18 +84,31 @@ def _plan(network, nodes):
     wires = [(by_path[source.path()], *rest) for source, *rest in graph.wires(
         [node for node in nodes if isinstance(node, hou.Node)]) if source.path() in by_path
         and all(reader.path() in by_path for dot in rest[-1] for reader in graph.readers(dot))]
-    vertical = drawing.vertical(network)
     cells = cell_rules.cells(
         nodes, [wire[:4] for wire in wires],
         lambda item: item.parentNetworkBox(),
         [node for node in nodes if isinstance(node, hou.Node)
-         and node.type().name().split("::")[0] in RESULTS], vertical)
-    lanes = lane_rules.lanes(cells, [wire[:4] for wire in wires]) if vertical else []
+         and node.type().name().split("::")[0] in RESULTS])
+    lanes = lane_rules.lanes(cells, [wire[:4] for wire in wires])
     frames = [[by_path[item.path()] for item in frame.items() if item.path() in by_path]
               for frame in network.networkBoxes()]
-    places = spacing.positions(cells, lanes, [frame for frame in frames if frame], vertical)
-    corner = _corner(node.position() for node in nodes) - _corner(places.values())
-    return {node: hou.Vector2(*place) + corner for node, place in places.items()}, wires, lanes
+    places = spacing.positions(cells, lanes, [frame for frame in frames if frame],
+                               drawing.vertical(network))
+    offset = _offset(places)
+    return {node: hou.Vector2(*place) + offset for node, place in places.items()}, wires, lanes
+
+
+def _offset(places):
+    """From the places to the network: most nodes stay where they are, so a new branch on
+    the left does not push the rest. In a messy network the top left corner stays."""
+    offsets = Counter(tuple(round(value, 1) for value in node.position() - hou.Vector2(*place))
+                      for node, place in places.items())
+    common, count = offsets.most_common(1)[0]
+    if count * 2 < len(places):
+        return _corner(node.position() for node in places) - _corner(places.values())
+    return next(node.position() - hou.Vector2(*place) for node, place in places.items()
+                if tuple(round(value, 1) for value in node.position() - hou.Vector2(*place))
+                == common)
 
 
 def _fit(frame):

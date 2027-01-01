@@ -7,13 +7,13 @@ from .drawing import COLUMN_STEP, ROW_STEP, STUB
 NODE_WIDTH, NODE_HEIGHT = 1.0, 0.3
 
 
-def segments(cells, wires, vertical):
+def segments(cells, wires):
     """An array of straight pieces (start, end, the number of the source) that the
-    editor draws for `wires`, a list of (source, output, reader, input index)."""
+    editor draws for `wires`, a list of (source, output, reader, input index). A network
+    that reads from left to right crosses the same wires."""
     lane_of = {}
-    if vertical:
-        for lane in lane_rules.lanes(cells, wires):
-            lane_of.update(dict.fromkeys(lane.readers, lane))
+    for lane in lane_rules.lanes(cells, wires):
+        lane_of.update(dict.fromkeys(lane.readers, lane))
     inputs, number = {}, {}
     for source, _, reader, index in wires:
         inputs[reader] = max(inputs.get(reader, 1), index + 1)

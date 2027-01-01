@@ -71,31 +71,53 @@ def route(wires, lanes, rewire=None):
 
 def _stops(wires, lanes):
     """[(lane, [(position of a dot, [(reader, input index) that it feeds])])]."""
-    across = {lane: _across(lane) for lane in lanes}
+    if not lanes:
+        return []
+    vertical = drawing.vertical(lanes[0].source.parent())
+    side = 0 if vertical else 1     # the axis across the way of the wires
+    across = {lane: _across(lane, vertical) for lane in lanes}
+
+    def spot(lane, along):
+        return (across[lane], along) if vertical else (along, across[lane])
+
+    def after(source):
+        return source.position()[1] - UNDER_SOURCE if vertical else \
+            drawing.shape(source)[2] + UNDER_SOURCE
+
+    def before(reader, distance):
+        return drawing.shape(reader)[3] + distance if vertical else \
+            drawing.shape(reader)[0] - distance
+
     # Where each wire comes from, for the order of the wires into one reader.
-    origin = {(reader, index): source.position()[0] for source, _, reader, index, _ in wires}
+    origin = {(reader, index): source.position()[side] for source, _, reader, index, _ in wires}
     origin.update({pair: across[lane] for lane in lanes for pair in lane.readers})
     found = []
     for lane in lanes:
         stops = []
         if lane.place is not None or lane.anchor != lane.source:
-            stops.append(((across[lane], lane.source.position()[1] - UNDER_SOURCE), []))
+            stops.append((spot(lane, after(lane.source)), []))
         if lane.place is None and lane.anchor != lane.source:
             stops[0][1].extend(lane.readers)
         else:
             for reader in dict.fromkeys(reader for reader, _ in lane.readers):
-                column, top = reader.position()[0], drawing.shape(reader)[3]
-                distance = across[lane] - column
+                start = reader.position()[side]
+                distance = across[lane] - start
                 nearer = len({place for (one, _), place in origin.items() if one == reader
-                              and 0 < (place - column) / distance < 1})
-                stops.append(((across[lane], top + ABOVE_READER + NEST * nearer),
+                              and 0 < (place - start) * distance < distance ** 2})
+                stops.append((spot(lane, before(reader, ABOVE_READER + NEST * nearer)),
                               [pair for pair in lane.readers if pair[0] == reader]))
         found.append((lane, stops))
     return found
 
 
-def _across(lane):
-    left = lane.anchor.position()[0]
-    if lane.place is not None:
-        return left - spacing.lane_offset(lane)
-    return left + drawing.size(lane.anchor)[0] / 2
+def _across(lane, vertical):
+    """Where a lane stands, across the way of the wires."""
+    if lane.place is None:
+        if vertical:
+            return lane.anchor.position()[0] + drawing.size(lane.anchor)[0] / 2
+        if lane.anchor == lane.source:
+            return drawing.out_point(lane.source, lane.output)[1]
+        return drawing.in_point(*lane.readers[0])[1]
+    if vertical:
+        return lane.anchor.position()[0] - spacing.lane_offset(lane)
+    return drawing.shape(lane.anchor)[3] + spacing.line_offset(lane)
