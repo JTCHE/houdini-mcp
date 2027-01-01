@@ -247,6 +247,11 @@ def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=
             raise ValueError(f"{len(frames)} frames would all write {output_path}. Put $F4 in "
                              f"output_path.")
         values[output.name()] = output_path
+        if output.name() == "outputimage" and node.parm("allframesatonce") is not None \
+                and node.evalParm("allframesatonce"):
+            # One husk for all frames writes to the file of the render settings
+            # prim and ignores the file of the ROP.
+            values["allframesatonce"] = 0
     made = None
     if camera:
         if node.parm("camera") is None:
@@ -333,8 +338,8 @@ def start_background(path, **options):
     if not hou.isUIAvailable():
         # hython reports unsaved changes after every save, and it has no
         # window to keep free.
-        raise ValueError("background=true is for a Houdini with a window. Render in this "
-                         "session: drop background.")
+        raise ValueError("In a batch on a headless session, give background=true to the "
+                         "batch and not to this render step.")
     hip, _warning = child.saved_hip(allow_unsaved=False)
     process, log = child.start("rendering", "start_render", {"path": path, **options},
                                node.name(), hip)

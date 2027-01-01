@@ -17,6 +17,7 @@ def create_node(node_type, parent_path="/obj", name=None, position=None, paramet
     parent = hou.node(parent_path)
     if not parent:
         raise ValueError(f"Parent path not found: {parent_path}")
+    there = set(parent.children())
     try:
         node = parent.createNode(node_type, node_name=name)
     except hou.OperationFailed as error:
@@ -43,6 +44,11 @@ def create_node(node_type, parent_path="/obj", name=None, position=None, paramet
         node.setPosition([position[0], position[1]])
     else:
         report.update(place_node(node))
+    # The creation script of some shaders makes input nodes, all in one place.
+    helpers = [child for child in parent.children() if child not in there and child != node]
+    if helpers:
+        layout.layout(nodes=[node] + helpers)
+        report["also_made"] = [helper.name() for helper in helpers]
     if parameters:
         # The same write path as parm_set, so a write that does nothing is
         # reported here too instead of passing for success.

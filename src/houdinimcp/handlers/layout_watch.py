@@ -118,8 +118,26 @@ class Watch:
         if placed:
             result = {**result, "boxes": placed}
         if faults:
-            result = {"layout_problems": faults, **result}
+            faults = _brief(faults)
+            # What a script printed is the answer that its caller asked for.
+            result = ({**result, "layout_problems": faults} if "stdout" in result else
+                      {"layout_problems": faults, **result})
         return result
+
+
+def _brief(faults, most=6):
+    """The first faults. A long script makes hundreds, and they hide its result."""
+    kept, room = {}, most
+    for path, lines in faults.items():
+        if room > 0:
+            kept[path] = lines[:room]
+            room -= len(kept[path])
+    left = {path: len(lines) - len(kept.get(path, ())) for path, lines in faults.items()}
+    left = {path: count for path, count in left.items() if count}
+    if left:
+        kept["more"] = {"count": left, "read": "node_inspect mode 'layout' with the path of "
+                                               "the network lists all its faults."}
+    return kept
 
 
 def _state(network):

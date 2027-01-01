@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -107,16 +107,20 @@ class Connection:
             "command_count": self.command_count,
         }
 
-    def send(self, command: dict, timeout: float, label: str = None) -> dict:
+    def send(self, command: dict, timeout: float, label: str = None,
+             on_turn: Callable = None) -> dict:
         """Send one command and wait for its answer.
 
         A call that arrives while another one runs is refused at once, with what
         runs and for how long: Houdini cannot answer it before the first ends,
         and a caller that waits in silence retries and starts the work twice.
+        A background job waits: it gives `on_turn`, called when its turn comes.
         """
-        if not self.lock.acquire(blocking=False):
+        if not self.lock.acquire(blocking=on_turn is not None):
             raise HoudiniError(self.busy_message())
         try:
+            if on_turn:
+                on_turn()
             self.running = {"command": command["type"], "label": label,
                             "since": time.monotonic()}
             return self._send(command, timeout)
@@ -130,8 +134,9 @@ class Connection:
         what = running.get("label") or f"'{running.get('command', 'a call')}'"
         return (f"Houdini on port {self.port} still runs {what}, sent {seconds:.0f} seconds "
                 f"ago, and it answers one call at a time. The work goes on. Wait and call "
-                f"again, read a background job with execute mode='job', or stop the work "
-                f"with session action='interrupt'.")
+                f"again, send the call with background=true to run it after that (batch takes "
+                f"any tool), read a background job with execute mode='job', or stop the "
+                f"work with session action='interrupt'.")
 
     def _send(self, command: dict, timeout: float) -> dict:
         """A plugin restart kills the socket but not this object, so a lost
@@ -164,6 +169,14 @@ class Connection:
                     f"The connection to Houdini failed on '{command['type']}': {error}. "
                     f"{start_hint(self.port)}"
                 )
+
+
+def is_headless() -> bool:
+    """True when the chosen Houdini has no window. Read from its session file, so
+    it also answers while Houdini is busy."""
+    port = connection().port
+    return any(entry["port"] == port and not entry.get("ui")
+               for entry in protocol.sessions())
 
 
 def start_hint(port: int = None) -> str:
@@ -751,7 +764,7 @@ def status() -> dict:
 
 
 def call(command: str, params: Dict[str, Any] = None, timeout: float = 60.0,
-         label: str = None) -> Any:
+         label: str = None, on_turn: Callable = None) -> Any:
     """Run one command in Houdini and return its result.
 
     Raises HoudiniError with the next action in the message. Every tool uses
@@ -765,7 +778,7 @@ def call(command: str, params: Dict[str, Any] = None, timeout: float = 60.0,
     started = time.monotonic()
     chosen = connection()
     _hold_write(chosen.port, command, given)
-    response = chosen.send({"type": command, "params": given}, timeout, label)
+    response = chosen.send({"type": command, "params": given}, timeout, label, on_turn)
     _last_session = {**response.get("session", {}), "seconds": round(time.monotonic() - started, 3)}
     mismatch = _new_mismatch()
     if response.get("status") == "error":
@@ -819,11 +832,11 @@ def session_line() -> str:
 
 
 def call_json(command: str, params: Dict[str, Any] = None, timeout: float = 60.0,
-              label: str = None) -> str:
+              label: str = None, on_turn: Callable = None) -> str:
     """`call`, as the JSON text that an MCP tool returns, with the session that
     answered and the time it took."""
     global _notice
-    result = call(command, params, timeout, label)
+    result = call(command, params, timeout, label, on_turn)
     if not isinstance(result, dict):
         result = {"result": result}
     result = {**result, "_session": session_line(), "_seconds": _last_session["seconds"]}

@@ -132,10 +132,15 @@ def tool(path: Union[str, List[str]], mode: str = "summary", start: int = 0, cou
                            `attrib_name` reads that attribute on the result,
                            as mode "attrib" does, `unique` included.
         "volume_stats"   — every volume or VDB: resolution, voxel size, the
-                           extremes, the mean, the sum, percentiles. `name`
-                           reads one, `bins` adds a histogram, `threshold`
+                           extremes, the mean, the sum, the count of active
+                           voxels, and the percentiles from 1 to 99 of all
+                           voxels and of those that are not 0. `name` reads one, `bins` adds a histogram, `threshold`
                            counts the voxels below and above it and gives the
-                           world box of the voxels above it.
+                           world box of the voxels above it. `against`, a
+                           volume shader or its material, compares the field
+                           with each source range of the shader that reads it,
+                           and warns when voxels are past the end of the ramp:
+                           they all get one value. Run it before a render.
         "volume_voxels"  — one field as an array indexed [z][y][x], with its
                            shape and its transform. `name` is the field.
                            `reduce` gives one answer instead: "sum", "mean",

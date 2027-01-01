@@ -61,6 +61,19 @@ class _Live(io.StringIO):
             self.file.close()
 
 
+def _naming_lock(parms, write):
+    """Run the write. The error of Houdini for a locked parameter names neither
+    the parameter nor the lock, so name them."""
+    try:
+        return write()
+    except hou.PermissionError:
+        locked = [parm for parm in parms if parm and parm.isLocked()]
+        if not locked:
+            raise
+        raise hou.PermissionError("; ".join(
+            f"{parm.path()}: {parameters.locked_reason(parm)}" for parm in locked)) from None
+
+
 class _Writes:
     """Watch what a script changes.
 
@@ -125,19 +138,20 @@ class _Writes:
         def watched_parm_set(parm, value, *rest, **named):
             before = parameters._before(parm)
             target = parameters._referenced(parm)
-            result = parm_set(parm, value, *rest, **named)
+            result = _naming_lock([parm], lambda: parm_set(parm, value, *rest, **named))
             record(parm, value, target, before)
             return result
 
         def watched_set_expression(parm, *rest, **named):
-            result = set_expression(parm, *rest, **named)
+            result = _naming_lock([parm], lambda: set_expression(parm, *rest, **named))
             record(parm, None, None, None, expression=True)
             return result
 
         def watched_tuple_set(parm_tuple, values, *rest, **named):
             befores = [parameters._before(parm) for parm in parm_tuple]
             targets = [parameters._referenced(parm) for parm in parm_tuple]
-            result = tuple_set(parm_tuple, values, *rest, **named)
+            result = _naming_lock(parm_tuple,
+                                  lambda: tuple_set(parm_tuple, values, *rest, **named))
             for parm, value, target, before in zip(parm_tuple, values, targets, befores):
                 record(parm, value, target, before)
             return result
@@ -147,7 +161,8 @@ class _Writes:
             targets = {name: parm and parameters._referenced(parm)
                        for name, parm in parms.items()}
             befores = {name: parm and parameters._before(parm) for name, parm in parms.items()}
-            result = set_parms(node, values, *rest, **named)
+            result = _naming_lock(parms.values(),
+                                  lambda: set_parms(node, values, *rest, **named))
             for name, parm in parms.items():
                 if parm:
                     record(parm, values[name], targets[name], befores[name])

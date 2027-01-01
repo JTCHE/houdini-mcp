@@ -113,7 +113,8 @@ def _one(path, mode, options, frame=None):
                                   want("attrib_class", "point"), want("unique", False),
                                   want("start", 0), want("limit", 10))
     if mode == "volume_stats":
-        return volumes.stats(path, want("name"), frame, want("bins", 0), want("threshold"))
+        return volumes.stats(path, want("name"), frame, want("bins", 0), want("threshold"),
+                             want("against"))
     if mode == "volume_voxels":
         if not want("name"):
             raise ValueError("mode 'volume_voxels' needs name, the name of the field.")

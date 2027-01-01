@@ -54,11 +54,17 @@ def dispatch(command: str, params: dict, label: str = None):
         shown.restore_frame()
         # In the open group of a batch, the batch undoes its own steps.
         labels = hou.undos.undoLabels()
-        if len(labels) > steps and labels[0] == label:
+        undone = len(labels) > steps and labels[0] == label
+        if undone:
             hou.undos.performUndo()
+            held.refusals.insert(0, "Rolled back: no change that this call made to the "
+                                    "scene is kept, because it broke a rule.")
         error = result.get("error") if isinstance(result, dict) else None
         if error and guard.RuleBroken.__name__ not in str(error):
             held.refusals.append(f"The call also failed by itself: {error}")
+        printed = result.get("stdout") if isinstance(result, dict) else None
+        if printed:
+            held.refusals.append(f"It printed:\n{printed[-4000:]}")
         raise guard.RuleBroken(" ".join(held.refusals))
     request = playblasts.after_call()
     if request and isinstance(result, dict):

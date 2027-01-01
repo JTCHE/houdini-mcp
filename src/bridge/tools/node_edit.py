@@ -83,7 +83,7 @@ def tool(mode: str = "create",
     new position. A node that lies in the area of a network box goes into
     that box, and a new node outside every box goes into the box of its
     input; `boxes` says what happened. The layout faults that a call caused
-    come first in its result, as `layout_problems`.
+    come first in its result, as `layout_problems`, the first few of them.
 
     Do not use it to set parameters: parm_set does that, and it reports a write
     that had no effect.

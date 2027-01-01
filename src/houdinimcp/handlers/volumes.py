@@ -10,7 +10,7 @@ and holds the whole Houdini session while it runs.
 import hou
 import numpy
 
-from . import geometry
+from . import geometry, shader_range
 
 
 def _named(geo, name=None):
@@ -139,8 +139,7 @@ def _summary(numbers, bins=0, threshold=None):
     report = {"count": int(numbers.size), "min": float(numbers.min()),
               "max": float(numbers.max()), "mean": float(numbers.mean()),
               "sum": float(numbers.sum()),
-              "percentiles": {str(share): float(value) for share, value in
-                              zip(PERCENTILES, numpy.percentile(numbers, PERCENTILES))},
+              "percentiles": _percentiles(numbers),
               "share_above_zero": round(float((numbers > 0).mean()), 4)}
     if bins:
         counts, edges = numpy.histogram(numbers, bins=_bins(bins))
@@ -174,24 +173,44 @@ def _box_above(prim, values, shape, origin, threshold):
             "max": [max(a, b) for a, b in zip(*corners)]}
 
 
-def stats(node_path, name=None, frame=None, bins=0, threshold=None):
+def _percentiles(numbers):
+    return {str(share): float(value) for share, value in
+            zip(PERCENTILES, numpy.percentile(numbers, PERCENTILES))}
+
+
+def stats(node_path, name=None, frame=None, bins=0, threshold=None, shader=None):
     """The numbers that say what a volume holds, without a picture.
 
     Mean, the extremes, the percentiles and the share of voxels over a
     threshold answer most questions about a simulation, and they cost one call.
+    `shader` also compares each field with the source ranges that read it.
     """
     node, geo = geometry.resolve(node_path, frame)
     found = []
+    ranges = shader_range.of(shader) if shader else []
     for prim in _named(geo, name):
         report = describe(prim, geo)
         values, shape, origin = read_voxels(prim)
         report["shape"] = shape
         report.update(_summary(values, bins, threshold))
+        # The empty space of the box hides the field in the percentiles of it.
+        filled = shader_range.not_zero(values)
+        if filled.size and filled.size < report["count"]:
+            report["percentiles_not_zero"] = _percentiles(filled)
+        covers = [shader_range.cover(one, filled, report["max"]) for one in ranges
+                  if one["field"] == report["name"]]
+        if covers:
+            report["shader_ranges"] = covers
         if threshold is not None and origin is not None:
             report["box_above_threshold"] = _box_above(prim, values, shape, origin,
                                                        threshold)
         found.append(report)
-    return {"path": node_path, "count": len(found), "volumes": found}
+    result = {"path": node_path, "count": len(found), "volumes": found}
+    have = geometry.volume_names(geo)
+    missing = [one for one in ranges if one["field"] not in have]
+    if missing:
+        result["shader_reads_no_field_here"] = missing
+    return result
 
 
 AXES = {"x": 2, "y": 1, "z": 0}

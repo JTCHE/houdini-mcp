@@ -78,9 +78,12 @@ How to work in the scene of a user
 - Do not lay out the user's network, and never call `layoutChildren` in
   execute. node_edit and connect place each node you make under its inputs;
   a layout of a whole network moves work the user placed by hand. Every
-  write that makes, moves or wires nodes, execute included, puts the layout
-  faults it caused first in its result as `layout_problems`. Fix them before
+  write that makes, moves or wires nodes, execute included, puts the first
+  layout faults it caused in its result as `layout_problems`. Fix them before
   the next step.
+- Houdini answers one call at a time. For long work use `background=true`
+  (execute, render, batch) and line up the next work the same way: it starts
+  when the job before it ends.
 - In a Gas Field Wrangle, an `@` binding that is not in "Fields to Write to"
   (`exportlist`) is read-only, and the snippet fails at the first cook with
   "Read-only expression on left side of assignment". When your snippet writes

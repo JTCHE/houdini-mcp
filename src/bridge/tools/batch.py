@@ -7,6 +7,7 @@ from mcp.server.mcpserver import Image
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
+from .. import jobs
 from ..connection import call, session_line
 from .capture import _picture, _paths
 
@@ -18,10 +19,12 @@ PARAMS = {
                   "with the arguments that the tool takes on its own. Any tool of this "
                   'server except batch. Add "id": "name" to a step, and a later step can '
                   'write "$name" (or "$name/child") for the node path that step returned.',
+    "background": "Return at once with a job id. Sent while other work runs, the batch "
+                  "waits for its turn. Read it with execute mode 'job'.",
 }
 
 
-def tool(operations: List[Dict[str, Any]]) -> list[Image | str]:
+def tool(operations: List[Dict[str, Any]], background: bool = False) -> list[Image | str]:
     """Run several Houdini tools in one call.
 
     Use it to build a network: many nodes, their wires and their parameters go
@@ -49,6 +52,10 @@ def tool(operations: List[Dict[str, Any]]) -> list[Image | str]:
 
     A capture step with no `output` writes to a file of its own, so one batch
     can hold several captures.
+
+    To line up any call behind a job that runs, put it in a batch with
+    `background=true`. It does not run when that job failed. The pictures of a
+    background batch do not come back, only their paths.
     """
     from . import validate
 
@@ -75,6 +82,8 @@ def tool(operations: List[Dict[str, Any]]) -> list[Image | str]:
             step["id"] = operation["id"]
         steps.append(step)
 
+    if background:
+        return [jobs.start("batch", {"operations": steps})]
     report = call("batch", {"operations": steps}, timeout=600.0)
     if "error" in report:
         report["_session"] = session_line()

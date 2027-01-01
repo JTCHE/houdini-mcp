@@ -7,7 +7,8 @@ from typing import List, Union
 
 from mcp.types import ToolAnnotations
 
-from ..connection import call_json
+from .. import jobs
+from ..connection import call_json, is_headless
 
 ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                               idempotentHint=False, openWorldHint=False)
@@ -21,8 +22,9 @@ PARAMS = {
     "res_scale": "start: a fraction of the resolution for this render only, 0.5 is half.",
     "wait": "start: return when every image is complete, with its render stats.",
     "background": "start: render the saved .hip file in a separate hython, so Houdini "
-                  "stays free. The scene must have no unsaved changes. playblast: return "
-                  "at once with the pid and the log.",
+                  "stays free. The scene must have no unsaved changes. In a headless "
+                  "session: a job that renders the scene as it is in the session. "
+                  "playblast: return at once with the pid and the log.",
     "camera": "start, playblast: the camera for this render only. An OBJ camera, or a LOP "
               "camera as '<LOP node>:<prim path>' (scene_overview mode 'cameras').",
     "movie": "start (OpenGL ROP), playblast: the .mp4 file to write from the frames.",
@@ -69,7 +71,10 @@ def tool(mode: str = "start", path: str = None, frame_range: List[float] = None,
                      .hip file in a separate hython and returns at once with
                      its pid and log: the session stays free for the user
                      and for other calls while the stage cooks and husk
-                     renders. Follow it with "watch".
+                     renders. Follow it with "watch". In a headless session it
+                     is a job of that session instead: it returns a job id, it
+                     waits behind a job that runs, and execute mode 'job'
+                     reads it.
                      An OpenGL ROP: the result has the seconds per frame and
                      `pixels` (the share of pixels with alpha 0, the share of
                      drawn pixels at full white), and a warning for an empty,
@@ -121,16 +126,15 @@ def tool(mode: str = "start", path: str = None, frame_range: List[float] = None,
     """
     if mode == "watch":
         return json.dumps(_watch(output_path), separators=(",", ":"))
-    return call_json("render", {"mode": mode, "path": path,
-                                "frame_range": frame_range,
-                                "render_type": render_type, "name": name,
-                                "parent_path": parent_path, "output_path": output_path,
-                                "res_scale": res_scale, "wait": wait,
-                                "reference": reference, "background": background,
-                                "camera": camera, "movie": movie, "fps": fps,
-                                "backdrop": backdrop, "rop": rop, "resolution": resolution,
-                                "review_png": review_png},
-                     timeout=1800.0)
+    params = {"mode": mode, "path": path, "frame_range": frame_range,
+              "render_type": render_type, "name": name, "parent_path": parent_path,
+              "output_path": output_path, "res_scale": res_scale, "wait": wait,
+              "reference": reference, "background": background, "camera": camera,
+              "movie": movie, "fps": fps, "backdrop": backdrop, "rop": rop,
+              "resolution": resolution, "review_png": review_png}
+    if mode == "start" and background and is_headless():
+        return jobs.start("render", {**params, "background": False})
+    return call_json("render", params, timeout=1800.0)
 
 
 def _watch(output_path):

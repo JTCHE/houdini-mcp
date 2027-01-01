@@ -335,6 +335,8 @@ def _terminal(node):
     return node.name().upper().startswith("OUT") or name.startswith(TERMINAL) or \
         (hasattr(node, "isDisplayFlagSet") and node.isDisplayFlagSet()) or \
         (hasattr(node, "isRenderFlagSet") and node.isRenderFlagSet()) or \
+        (hasattr(node, "isMaterialFlagSet") and node.isMaterialFlagSet()) or \
+        (hasattr(node, "shaderType") and node.shaderType() != hou.shaderType.Generic) or \
         not node.outputConnectors()
 
 
@@ -810,7 +812,8 @@ def problems(network, nodes=None, finished=True):
     """Layout faults: a node above its input, drawn boxes that overlap (names,
     comments and path text included), a wire that passes behind a node, a
     dot that feeds nothing, and a node that feeds nothing and is not an end
-    (an OUT_ or Output node, a node with the display or render flag, a ROP).
+    (an OUT_ or Output node, a node with the display, render or material flag, a
+    shader, a ROP).
     With `nodes`, only the faults that involve one of them. A network that is
     not `finished` can have ends that feed nothing yet."""
     faults = []

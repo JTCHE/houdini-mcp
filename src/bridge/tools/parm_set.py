@@ -86,7 +86,10 @@ def tool(mode: str = "value",
                             bit-field menu takes a token or a list of them.
         "press"           — path, parm: press a button, for example Save to
                             Disk on a File Cache, Reload on a File SOP, or
-                            Resimulate on a solver. The result holds the errors
+                            Resimulate on a solver. A menu whose callback
+                            changes other parameters is pressed after the
+                            write: a write alone does not run the callback.
+                            The result holds the errors
                             and the warnings of the node after the press,
                             because work that a button starts fails later and
                             in silence. `changed` lists each parameter of the

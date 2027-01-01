@@ -143,6 +143,8 @@ def state(parm, values=None):
         reason = karma.ignored(parm, (values or {}).get("engine"))
         if reason:
             found["ignored"] = reason
+    if parm.node().type().category() == hou.objNodeTypeCategory():
+        found["object"] = True
     controls = [control for key in ("disabled", "hidden") if key in found
                 for control in _controls(parm.node(), found[key])]
     if controls:
@@ -196,9 +198,12 @@ def inert(parm):
 def _state_warnings(found):
     """The sentences that say what `state` found."""
     lines = []
+    solaris = (" A Scene Import in Solaris still takes the value from the object (the "
+               "shutter of a camera, for example): for a Solaris render the write counts."
+               if "object" in found else "")
     if "disabled" in found:
         lines.append(f"the parameter is disabled while {found['disabled']} holds, so the "
-                     f"cook does not read the value. Change that condition first.")
+                     f"cook does not read the value. Change that condition first.{solaris}")
     if found.get("hidden") == TEMPLATE_HIDDEN:
         lines.append("the parameter is hidden in its template, so the user cannot see it. "
                      "A node can still read such a parameter (lookatpath of an object "
@@ -210,7 +215,8 @@ def _state_warnings(found):
     for key, word in (("disabled_when", "disabled"), ("hidden_when", "hidden")):
         if key in found:
             lines.append(f"this parameter is {word} when {found[key]}, and this tool "
-                         f"cannot decide that rule. Read the parameters that it names.")
+                         f"cannot decide that rule. Read the parameters that it names."
+                         f"{solaris}")
     if "ignored" in found:
         lines.append(f"{found['ignored']}. The value does not change the render.")
     if "controlled_by" in found:
@@ -363,12 +369,7 @@ def _write(node, parm_name, value, follow_reference=False, check_state=True,
     if parm.isLocked():
         # Houdini refuses every change to a locked parameter, the removal of
         # its keys as well, with a PermissionError that names no parameter.
-        return {**report, "applied": False, "locked": True,
-                "reason": f"the parameter is locked"
-                          f"{f' and Houdini derives it with {expression!r}' if expression else ''}"
-                          f", so Houdini refuses a write. "
-                          f"{'Change what the expression reads, or u' if expression else 'U'}"
-                          f"nlock it first with parm_set mode 'lock' and locked=false."}
+        return {**report, "applied": False, "locked": True, "reason": locked_reason(parm)}
     keys = parm.keyframes()
     # Houdini counts an expression as one keyframe. A lone expression, such as
     # the $F default of a Time Shift, gives way to the value: left in place it
@@ -425,6 +426,19 @@ def _write(node, parm_name, value, follow_reference=False, check_state=True,
     if warnings:
         report["warnings"] = warnings
     return report
+
+
+def locked_reason(parm):
+    """Why a write to a locked parameter fails, and what to do."""
+    expression = _expression(parm)
+    if expression:
+        return (f"the parameter is locked and Houdini derives it with {expression!r}, so "
+                f"Houdini refuses a write. A mode menu of the node often holds such a lock "
+                f"(res_mode holds resolutiony). Set the menu, then press it with parm_set mode "
+                f"'press' or pressButton(): the press runs the callback that unlocks the "
+                f"parameter, and a write to the menu alone does not.")
+    return ("the parameter is locked, so Houdini refuses a write. Unlock it first with "
+            "parm_set mode 'lock' and locked=false.")
 
 
 def refused_live_cache():
@@ -675,7 +689,8 @@ def press_button(node_path, parm_name, cook_after=True):
     if not parm:
         raise ValueError(_no_such(node, parm_name))
     kind = parm.parmTemplate().type()
-    if kind not in (hou.parmTemplateType.Button, hou.parmTemplateType.Toggle):
+    if kind not in (hou.parmTemplateType.Button, hou.parmTemplateType.Toggle) \
+            and not parm.parmTemplate().scriptCallback():
         raise ValueError(f"{node_path}/{parm_name} is a {kind.name()} parameter, not a button. "
                          f"Write a value to it with mode 'value'.")
     condition = state(parm).get("disabled")

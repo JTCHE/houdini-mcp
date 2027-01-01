@@ -34,8 +34,6 @@ def _one(mode, item):
             return chops.create_chop_node(parent_path, node_type, name)
         if context == "lop":
             return lop.create_lop_node(parent_path, node_type, name)
-        if context == "material_network":
-            return materials.create_material_network(parent_path, name or "matnet")
         return nodes.create_node(node_type, parent_path, name,
                                  item.get("position"), item.get("parameters"),
                                  item.get("input_path"))

@@ -34,15 +34,6 @@ def get_material_info(path):
     }
 
 
-def create_material_network(parent_path="/obj", name="matnet"):
-    """Create a material network (matnet) node."""
-    parent = hou.node(parent_path)
-    if not parent:
-        raise ValueError(f"Parent not found: {parent_path}")
-    node = parent.createNode("matnet", node_name=name)
-    return {"path": node.path(), "name": node.name()}
-
-
 def assign_material(node_path, material_path):
     """Assign a material to a node by setting shop_materialpath."""
     node = hou.node(node_path)
