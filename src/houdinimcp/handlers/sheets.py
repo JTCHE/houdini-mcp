@@ -14,7 +14,7 @@ import time
 
 import hou
 
-from . import offscreen, timing, viewport
+from . import find, offscreen, timing, viewport
 
 SLOW_STEP = 2
 
@@ -26,9 +26,7 @@ def _render(node_path, wanted, size, azimuth, elevation, fill, azimuths=None, bo
     [xmin, ymin, zmin, xmax, ymax, zmax] is the box to frame instead of the
     whole travel of the node. `camera` is a camera object node to look
     through instead."""
-    node = hou.node(node_path)
-    if node is None:
-        raise ValueError(f"Node not found: {node_path}")
+    node = find.node(node_path)
     # Every frame in order, the first time: a simulation must step forward,
     # and this pass is the one that measures the cook. The box holds the
     # whole travel, so one camera that does not move sees every frame.

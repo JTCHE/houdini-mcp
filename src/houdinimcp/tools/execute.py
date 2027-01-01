@@ -4,8 +4,6 @@ from ..handlers import code, vex
 
 MUTATES = True
 
-MODES = ("python", "hscript", "expression", "vex_check", "env")
-
 
 def run(source=None, mode="python", language="hscript", name=None, file=None,
         globals=None, args=None, timeout=None):
@@ -20,4 +18,4 @@ def run(source=None, mode="python", language="hscript", name=None, file=None,
         return vex.validate_vex(source)
     if mode == "env":
         return code.get_env_variable(name or source)
-    raise unknown_mode(mode, MODES)
+    raise unknown_mode(mode)

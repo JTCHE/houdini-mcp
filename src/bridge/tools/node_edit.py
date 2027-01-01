@@ -9,9 +9,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "create", "delete", "copy", "move", "rename", "flags", "color", '
-            '"layout", "insert", "place_chain", "wrangle", "material", "assign_material", "take", '
-            '"current_network", "note", "box", "split", "material_builder".',
     "items": "A list of items for a repeated action, each a dictionary with the keys of "
              "one call. An argument outside items is the default for each one.",
     "path": "The node to change. material_builder: the shader to move into the builder. "
@@ -20,11 +17,9 @@ PARAMS = {
     "parent_path": "create, wrangle, note, material_builder: the network that gets the new "
                    "node.",
     "node_type": 'create: the node type, for example "box" or "attribwrangle".',
-    "name": "create, material, material_builder: the name of the new node. take: the name of a new take.",
-    "context": 'create: the network kind, "sop" (default), "cop", "chop", "lop" or '
-               '"material_network".',
+    "name": "create, wrangle, material_builder: the name of the new node. take: the name of a new take.",
     "position": "create, move, note: [x, y] on the canvas.",
-    "parameters": "create, material: values to set on the new node, by parameter name.",
+    "parameters": "create: values to set on the new node, by parameter name.",
     "destination_path": "copy, move: the network to put the nodes in.",
     "new_name": "rename: the new name.",
     "display": "flags: the display flag.",
@@ -32,8 +27,7 @@ PARAMS = {
     "bypass": "flags: the bypass flag.",
     "color": "color, note, box: [r, g, b] from 0 to 1.",
     "code": "wrangle: the VEX snippet.",
-    "material_type": 'material: the shader type, for example "principledshader". '
-                     'material_builder: "karma" (default) or "materialx".',
+    "material_type": 'material_builder: "karma" (default) or "materialx".',
     "material_path": "assign_material: the material node.",
     "take_name": "take: the take to make current.",
     "input_path": "create: the node that feeds the new node. It saves a connect call and "
@@ -59,7 +53,7 @@ PARAMS = {
 def tool(mode: str = "create",
          items: Optional[Union[Dict[str, Any], List[Dict[str, Any]]]] = None,
          path: str = None, parent_path: str = None, node_type: str = None,
-         name: str = None, context: str = None, position: List[float] = None,
+         name: str = None, position: List[float] = None,
          parameters: Dict[str, Any] = None, destination_path: str = None,
          new_name: str = None, display: bool = None, render: bool = None,
          bypass: bool = None, color: List[float] = None, code: str = None,
@@ -90,9 +84,10 @@ def tool(mode: str = "create",
 
     mode, and the arguments that each mode reads:
         "create"           — node_type, parent_path, name, position,
-                             parameters, input_path. context selects the
-                             network kind: "sop" (default), "cop", "chop",
-                             "lop", "material_network".
+                             parameters, input_path. The same in every kind
+                             of network: SOP, LOP, COP, VOP, TOP, CHOP, ROP.
+                             `also_made` names the nodes that the creation
+                             script of the type made next to it.
         "delete"           — path or paths: nodes, dots, sticky notes or
                              network boxes. A node that still feeds a node
                              outside paths is refused, with the list of its
@@ -146,7 +141,8 @@ def tool(mode: str = "create",
                              replace edits a snippet in place: a list of
                              {"old": ..., "new": ...}, and each `old` must
                              appear exactly once.
-        "material"         — path, material_type, name, parameters.
+                             A Gas Field Wrangle writes only the fields that
+                             its `exportlist` names.
         "material_builder" — parent_path, name, material_type ("karma" or
                              "materialx"): a material builder with the
                              default shaders. Give path (a shader) instead
@@ -155,7 +151,7 @@ def tool(mode: str = "create",
                              volume or displacement output by its type, and
                              the builder takes the shader's name, so the
                              Material Library entries still match.
-        "assign_material"  — path, material_path.
+        "assign_material"  — path (an object, or a Material SOP), material_path.
         "take"             — name to make a take, or take_name to select one.
         "current_network"  — path: what the network editor shows.
         "note"             — parent_path, text, position, color: a sticky
@@ -170,17 +166,4 @@ def tool(mode: str = "create",
     read the path in the result and use that path from then on. Never look the
     node up again by the name you asked for.
     """
-    arguments = {"mode": mode, "items": items}
-    arguments.update({key: value for key, value in (
-        ("path", path), ("parent_path", parent_path), ("node_type", node_type),
-        ("name", name), ("context", context), ("position", position),
-        ("parameters", parameters), ("destination_path", destination_path),
-        ("new_name", new_name), ("display", display), ("render", render),
-        ("bypass", bypass), ("color", color), ("code", code),
-        ("material_type", material_type), ("material_path", material_path),
-        ("take_name", take_name), ("input_path", input_path),
-        ("code_file", code_file), ("replace", replace), ("paths", paths),
-        ("suffix", suffix), ("names", names), ("text", text), ("force", force),
-        ("reader", reader), ("input_index", input_index), ("stages", stages),
-    ) if value is not None})
-    return call_json("node_edit", arguments)
+    return call_json("node_edit", locals())

@@ -10,10 +10,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldH
 PARAMS = {
     "paths": "One node path, or a list. A list keeps going after a node that fails, and "
              "each result names its path.",
-    "mode": 'One of "info", "parms", "schema", "changed", "names", "expression", '
-            '"keyframes", "code", "upstream", "explain", "material", "image", "channels", '
-            '"simulation", "render_settings", "cache", "time_dependency", "validate", '
-            '"layout", "readers".',
     "parm": "parms, expression, keyframes, readers: the parameter name.",
     "include_all_parms": "info: list every parameter, not only the ones that changed.",
     "object_name": "simulation: the DOP object to read.",
@@ -75,13 +71,10 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
                             the version, the file at this frame and
                             whether it exists.
         "explain"         — a short account of what the node does here.
-        "material"        — the shader parameters of a material node.
-        "image"           — the COP node: resolution, planes, data type.
         "channels"        — CHOP channels. `channel`, `start` and `end` read
                             the samples of one channel.
         "simulation"      — the DOP network. `object_name` reads one object,
                             with `field_name` one field of it.
-        "render_settings" — the parameters of a ROP node.
         "cache"           — the file cache state of a node.
         "time_dependency" — which nodes under this one cook again on every
                             frame, and what makes each one do it. With
@@ -115,10 +108,4 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
     Returns JSON. A cook error comes back in the result: an empty geometry with
     no error line means the node cooked and made nothing.
     """
-    return call_json("node_inspect", {
-        "paths": paths, "mode": mode, "parm": parm,
-        "include_all_parms": include_all_parms, "object_name": object_name,
-        "field_name": field_name, "channel": channel, "start": start, "end": end,
-        "pattern": pattern, "has_expression": has_expression, "frames": frames,
-        "fields": fields, "depth": depth, "after_parm": after_parm,
-    })
+    return call_json("node_inspect", locals())

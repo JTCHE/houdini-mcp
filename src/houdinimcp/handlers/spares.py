@@ -7,6 +7,8 @@ button makes, directly above the code.
 """
 import hou
 
+from . import find
+
 FOLDER = "folder_generatedparms_snippet"
 
 
@@ -152,9 +154,7 @@ def add_spare_parameters(node_path, specs):
     does, then puts each definition in that folder. A parameter that exists is
     replaced in place and keeps its value.
     """
-    node = hou.node(node_path)
-    if node is None:
-        raise ValueError(f"Node not found: {node_path}")
+    node = find.node(node_path)
     snippet = "snippet" if node.parm("snippet") is not None else None
     from_code = []
     if snippet:

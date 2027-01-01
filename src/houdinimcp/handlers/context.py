@@ -1,7 +1,7 @@
 """Scene context and introspection handlers."""
 import hou
 
-from . import match
+from . import find, match
 
 
 def wire_source(connection):
@@ -34,9 +34,7 @@ def get_network_overview(path="/obj", pattern=None, node_type=None, compact=Fals
     line. `pattern` and `node_type` keep some nodes, and a wire is kept when
     either end is kept. `compact` returns only the wires.
     """
-    network = hou.node(path)
-    if not network:
-        raise ValueError(f"Node not found: {path}")
+    network = find.node(path)
     kept = [child for child in network.children()
             if match.matches(pattern, child.name())
             and (not node_type or match.matches(node_type, child.type().name()))]
@@ -89,9 +87,7 @@ def upstream(path, depth=None):
     """
     from . import cache
 
-    root = hou.node(path)
-    if not root:
-        raise ValueError(f"Node not found: {path}")
+    root = find.node(path)
     most = 20 if depth is None else int(depth)
     distance = {root.path(): 0}
     queue = [root]
@@ -128,9 +124,7 @@ def upstream(path, depth=None):
 
 def explain_node(path):
     """Get a human-readable explanation of a node: type, parms, connections."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     node_type = node.type()
     parms = []
     for parm in node.parms():
@@ -193,9 +187,7 @@ def set_selection(paths):
     """Set the node selection to the given list of paths."""
     nodes = []
     for p in paths:
-        n = hou.node(p)
-        if not n:
-            raise ValueError(f"Node not found: {p}")
+        n = find.node(p)
         nodes.append(n)
     # Clear current selection
     for n in hou.selectedNodes():

@@ -1,6 +1,8 @@
 """HDA management handlers."""
 import hou
 
+from . import find
+
 
 def hda_list(category=None):
     """List available HDA definitions, optionally filtered by category."""
@@ -24,14 +26,11 @@ def hda_list(category=None):
 
 def hda_get(node_type, category=None):
     """Get detailed info about an HDA definition."""
-    nt = _find_node_type(node_type, category)
-    defn = nt.definition()
-    if not defn:
-        raise ValueError(f"No HDA definition for: {node_type}")
+    defn = _definition(node_type, category)
     return {
-        "name": nt.name(),
-        "label": nt.description(),
-        "category": nt.category().name(),
+        "name": defn.nodeTypeName(),
+        "label": defn.description(),
+        "category": defn.nodeTypeCategory().name(),
         "library": defn.libraryFilePath(),
         "version": defn.version(),
         "max_inputs": defn.maxNumInputs(),
@@ -71,9 +70,7 @@ def reload_hda(file_path):
 
 def update_hda(node_path):
     """Update an HDA definition from its current node contents."""
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
+    node = find.node(node_path)
     defn = node.type().definition()
     if not defn:
         raise ValueError(f"No HDA definition for node: {node_path}")
@@ -83,19 +80,13 @@ def update_hda(node_path):
 
 def get_hda_sections(node_type, category=None):
     """Get the section names of an HDA."""
-    nt = _find_node_type(node_type, category)
-    defn = nt.definition()
-    if not defn:
-        raise ValueError(f"No HDA definition for: {node_type}")
+    defn = _definition(node_type, category)
     return {"type": node_type, "sections": list(defn.sections().keys())}
 
 
 def get_hda_section_content(node_type, section_name, category=None):
     """Get the content of a specific HDA section."""
-    nt = _find_node_type(node_type, category)
-    defn = nt.definition()
-    if not defn:
-        raise ValueError(f"No HDA definition for: {node_type}")
+    defn = _definition(node_type, category)
     sections = defn.sections()
     if section_name not in sections:
         raise ValueError(f"Section not found: {section_name}")
@@ -105,16 +96,20 @@ def get_hda_section_content(node_type, section_name, category=None):
 
 def set_hda_section_content(node_type, section_name, content, category=None):
     """Set the content of a specific HDA section."""
-    nt = _find_node_type(node_type, category)
-    defn = nt.definition()
-    if not defn:
-        raise ValueError(f"No HDA definition for: {node_type}")
+    defn = _definition(node_type, category)
     sections = defn.sections()
     if section_name not in sections:
         defn.addSection(section_name, content)
     else:
         sections[section_name].setContents(content)
     return {"type": node_type, "section": section_name, "updated": True}
+
+
+def _definition(node_type, category=None):
+    definition = _find_node_type(node_type, category).definition()
+    if not definition:
+        raise ValueError(f"No HDA definition for: {node_type}")
+    return definition
 
 
 def _find_node_type(node_type, category=None):
@@ -142,9 +137,7 @@ def _find_node_type(node_type, category=None):
 
 def hda_create(node_path, name, label, file_path):
     """Create an HDA from an existing node."""
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
+    node = find.node(node_path)
     hda_node = node.createDigitalAsset(
         name=name,
         hda_file_name=file_path,

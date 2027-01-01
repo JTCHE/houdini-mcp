@@ -37,7 +37,4 @@ def tool(limit: int = 100, severity: str = None, source: str = None,
 
     Returns JSON.
     """
-    return call_json("console", {"limit": limit, "severity": severity,
-                                 "source": source, "node_errors": node_errors,
-                                 "root_path": root_path,
-                                 "node_limit": node_limit}, timeout=120.0)
+    return call_json("console", locals(), timeout=120.0)

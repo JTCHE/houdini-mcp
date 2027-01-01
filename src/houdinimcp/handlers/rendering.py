@@ -6,7 +6,7 @@ import time
 
 import hou
 
-from . import cameras, child, karma, ocio, parameters, pixels, viewport
+from . import cameras, child, find, karma, ocio, parameter_state, parameters, pixels, viewport
 from . import movie as encoder
 
 
@@ -29,9 +29,7 @@ def get_render_settings(path):
     """The output, camera, resolution and range of a ROP node, the engine that
     really renders, and the changed render settings split into the ones that
     engine reads and the ones it ignores."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     settings = {}
     for parm_name in ["camera", "picture", "outputimage", "res_overridex", "res_overridey",
                       "override_res", "res_scale", "trange", "f1", "f2", "f3"]:
@@ -132,7 +130,7 @@ def _engine_report(rop):
                     or parm.isMultiParmInstance() or parm.name() == "engine":
                 continue
             name = parm.path() if node != rop else parm.name()
-            found = parameters.state(parm, {"engine": engine})
+            found = parameter_state.state(parm, {"engine": engine})
             rule = found.get("hidden") or found.get("disabled")
             value = parm.evalAsString()
             # A setting hidden by a rule that does not name the engine is
@@ -149,20 +147,6 @@ def _engine_report(rop):
     if warnings:
         report["warnings"] = warnings
     return report
-
-
-def set_render_settings(path, settings):
-    """Set render settings on a ROP node."""
-    return parameters.set_parameters(path, settings)
-
-
-def create_render_node(render_type="opengl", name=None, parent_path="/out"):
-    """Create a ROP node."""
-    parent = hou.node(parent_path)
-    if not parent:
-        raise ValueError(f"Parent not found: {parent_path}")
-    node = parent.createNode(render_type, node_name=name)
-    return {"path": node.path(), "name": node.name(), "type": render_type}
 
 
 _gl_rendered = False
@@ -219,9 +203,7 @@ def start_render(path, frame_range=None, output_path=None, res_scale=None, wait=
     An OpenGL ROP renders before render() returns: its frames are read, and
     with `movie` put over `backdrop` and encoded."""
     global _gl_rendered
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     opengl = node.type().name() == "opengl"
     if movie and not opengl:
         raise ValueError(f"movie needs an OpenGL ROP, and {path} is a {node.type().name()}.")
@@ -332,9 +314,7 @@ def start_background(path, **options):
     """Render the ROP in a separate hython that opens the saved .hip file, so
     this session stays free while the stage cooks and husk renders. `options`
     are the arguments of start_render."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     if not hou.isUIAvailable():
         # hython reports unsaved changes after every save, and it has no
         # window to keep free.
@@ -491,9 +471,7 @@ def compare_images(path, reference):
 
 def get_render_progress(path):
     """Get render progress from a ROP node."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     return {
         "path": path,
         "is_cooking": node.isCooking() if hasattr(node, "isCooking") else False,

@@ -157,5 +157,8 @@ def run_items(mode, items, defaults, one):
     return results[0] if len(results) == 1 else {"count": len(results), "results": results}
 
 
-def unknown_mode(mode, known):
-    return ValueError(f"Unknown mode '{mode}'. Use one of: {', '.join(known)}.")
+def unknown_mode(mode):
+    """The bridge refuses a mode that it does not know, so a mode that arrives
+    here is one that this plugin lacks."""
+    return ValueError(f"This plugin has no mode '{mode}'. The bridge and the plugin are different "
+                      f"versions: run the installer again and restart Houdini.")

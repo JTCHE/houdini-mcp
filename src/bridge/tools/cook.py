@@ -15,8 +15,6 @@ COOK_SECONDS = 24 * 3600.0
 
 PARAMS = {
     "paths": "The node to cook, or a list of nodes.",
-    "mode": 'One of "cook", "cache_write", "cache_clear", "sim_step", "sim_reset", "recook". '
-            "The description says what each one does.",
     "frame_range": "[start, end]: every frame between. For cook and cache_write.",
     "frames": 'One frame, a list of frames, or {"start": 1001, "end": 1010, "step": 2}. '
               "For cook. The playbar goes back after.",
@@ -93,12 +91,4 @@ def tool(paths: Union[str, List[str]], mode: str = "cook",
     MCP tasks gets a task at once and polls it. Houdini answers no other call
     until the cook ends; session action='interrupt' stops it.
     """
-    return call_json("cook", {"paths": paths, "mode": mode,
-                              "frame_range": frame_range, "frames": frames,
-                              "num_steps": num_steps, "parameters": parameters,
-                              "force": force,
-                              # Only when set: an older plugin does not know it.
-                              **({"override_reason": override_reason}
-                                 if override_reason else {}),
-                              "overwrite": overwrite or None},
-                     timeout=COOK_SECONDS)
+    return call_json("cook", locals(), timeout=COOK_SECONDS)

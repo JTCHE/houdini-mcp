@@ -10,9 +10,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "value", "press", "expression", "keyframe", "keyframes", '
-            '"delete_keyframe", "revert", "lock", "link", "spare", "render_settings", '
-            '"chop_export", "snapshot", "restore", "diff".',
     "items": "A list of writes, each a dictionary with the keys of one call. An argument "
              "outside items is the default for each one.",
     "path": "The node that holds the parameter.",
@@ -31,7 +28,6 @@ PARAMS = {
     "label": "spare: the label of one control.",
     "parm_type": 'spare: the type of one control, for example "float" or "toggle".',
     "default": "spare: the default of one control.",
-    "settings": "render_settings: the ROP parameters to write, by name.",
     "chop_path": "chop_export: the CHOP node.",
     "channel_name": "chop_export: the channel that drives the parameter.",
     "follow_reference": "Write the node at the other end of a channel reference. Without it, "
@@ -53,9 +49,9 @@ def tool(mode: str = "value",
          keyframes: List[Dict[str, Any]] = None, locked: bool = None,
          src_path: str = None, src_parm: str = None, name: str = None,
          label: str = None, parm_type: str = None, default: Any = None,
-         settings: Dict[str, Any] = None, chop_path: str = None,
-         channel_name: str = None, follow_reference: bool = False,
-         allow_live_cache: bool = False, paths: List[str] = None) -> str:
+         chop_path: str = None,
+         channel_name: str = None, follow_reference: bool = None,
+         allow_live_cache: bool = None, paths: List[str] = None) -> str:
     """Write parameter values, or press a button. One write, or a list in one
     undo group.
 
@@ -122,7 +118,6 @@ def tool(mode: str = "value",
                             the code. Use it instead of numbers typed into VEX:
                             the user tunes these. A control that exists is
                             replaced in place, so a second call is safe.
-        "render_settings" — path, settings for a ROP node.
         "chop_export"     — chop_path, channel_name, path, parm.
         "snapshot"        — name, paths: save every parameter of these nodes,
                             with expressions, keys and the bypass flag, to the
@@ -141,15 +136,4 @@ def tool(mode: str = "value",
     write did not take. A write of `parameters` returns `applied_count`, and in
     `changes` only the writes that failed or that need a look.
     """
-    arguments = {"mode": mode, "items": items}
-    arguments.update({key: given for key, given in (
-        ("path", path), ("parm", parm), ("value", value), ("parameters", parameters),
-        ("expression", expression), ("language", language), ("frame", frame),
-        ("keyframes", keyframes), ("locked", locked), ("src_path", src_path),
-        ("src_parm", src_parm), ("name", name), ("label", label),
-        ("parm_type", parm_type), ("default", default), ("settings", settings),
-        ("chop_path", chop_path), ("channel_name", channel_name),
-        ("follow_reference", follow_reference or None),
-        ("allow_live_cache", allow_live_cache or None), ("paths", paths),
-    ) if given is not None})
-    return call_json("parm_set", arguments)
+    return call_json("parm_set", locals())

@@ -35,9 +35,8 @@ def build() -> list:
     """Every tool module in this package, as MCP tools."""
     for name in sorted(module.name for module in pkgutil.iter_modules(__path__)):
         module = importlib.import_module(f"{__name__}.{name}")
-        tool = Tool.from_function(_guarded(module.tool), name=name,
+        tool = Tool.from_function(_guarded(name, module.tool), name=name,
                                   annotations=module.ANNOTATIONS)
-        tool.description = _with_modes(name, tool.description, module)
         # An argument that the tool does not take is refused, not dropped: a
         # dropped filter returns everything and reads as a filter that matched.
         model = tool.fn_metadata.arg_model
@@ -45,12 +44,13 @@ def build() -> list:
         model.model_rebuild(force=True)
         tool.parameters = model.model_json_schema(by_alias=True)
         properties = tool.parameters["properties"]
-        if set(module.PARAMS) != set(properties):
+        _modes(name, tool, properties)
+        listed = {key for key, schema in properties.items() if "enum" in schema}
+        if set(module.PARAMS) | listed != set(properties):
             raise RuntimeError(f"{name}.PARAMS must describe exactly: {', '.join(properties)}.")
         # The title that pydantic makes from a name says nothing the name does not.
         tool.parameters.pop("title", None)
-        for key, text in module.PARAMS.items():
-            schema = properties[key]
+        for key, schema in properties.items():
             schema.pop("title", None)
             # Every optional argument takes null (see _guarded), so the schema
             # need not say so for each one.
@@ -60,31 +60,24 @@ def build() -> list:
                 schema.update(kinds[0] if len(kinds) == 1 else {"anyOf": kinds})
             if "default" in schema and schema["default"] is None:
                 del schema["default"]
-            schema["description"] = text
+            if key in module.PARAMS:
+                schema["description"] = module.PARAMS[key]
         tool.fn_metadata = _Metadata.model_construct(**{
             key: getattr(tool.fn_metadata, key) for key in FuncMetadata.model_fields})
         TOOLS[name] = tool
     return list(TOOLS.values())
 
 
-def _with_modes(name, description, module):
-    """The description with the names of all modes after its first paragraph.
-
-    A client can cut a long description, and the modes come last in it, so an
-    agent did not know that a mode exists and wrote a script for it.
-    """
-    key = "mode" if "mode" in module.PARAMS else "action"
-    modes = re.findall(r'"(\w+)"', module.PARAMS.get(key, ""))
-    if not modes:
-        return description
+def _modes(name, tool, properties):
+    """Put the modes that the description documents in the schema, as the
+    values of the argument that names them. A client can cut a long
+    description, and the modes come last in it."""
+    key = "mode" if "mode" in properties else "action"
+    modes = re.findall(r'^\s+"(\w+)"\s*—', tool.description, re.M)
+    if not modes or key not in properties:
+        return
     MODES[name] = (key, modes)
-    documented = re.findall(r'^\s+"(\w+)"\s*—', description, re.M)
-    if set(modes) != set(documented):
-        raise RuntimeError(f"{name}: PARAMS['{key}'] names {modes}, the docstring documents "
-                           f"{documented}.")
-    first, _, rest = description.partition("\n\n")
-    indent = rest[:len(rest) - len(rest.lstrip(" "))]
-    return f"{first}\n\n{indent}{key.title()}s: {', '.join(modes)}.\n\n{rest}"
+    properties[key]["enum"] = modes
 
 
 class _Metadata(FuncMetadata):
@@ -158,8 +151,12 @@ def validate(name: str, params: dict) -> dict:
         raise ToolError(f"There is no tool '{name}'. Tools: {', '.join(TOOLS)}.")
     params = tool.fn_metadata.pre_parse_json(params)
     tool.fn_metadata.validate_arguments(params)
-    # A mode is text to the schema, so a wrong one passes it and fails only
-    # when the step runs: then the whole batch rolls back.
+    _check_mode(name, params)
+    return params
+
+
+def _check_mode(name, params):
+    """Refuse a mode that the tool does not have, in the call or in an item."""
     key, modes = MODES.get(name, (None, ()))
     items = params.get("items")
     for item in [params] + (items if isinstance(items, list) else [items] if items else []):
@@ -169,10 +166,9 @@ def validate(name: str, params: dict) -> dict:
             raise ToolError(f"{name} has no {key} '{mode}'. "
                             f"{f'Did you mean {near[0]!r}? ' if near else ''}"
                             f"Its {key}s: {', '.join(modes)}.")
-    return params
 
 
-def _guarded(function):
+def _guarded(name, function):
     """The tool function, with two rules that every tool shares.
 
     An optional argument accepts null and then takes its default: a client
@@ -191,6 +187,7 @@ def _guarded(function):
     def guarded(**arguments):
         given = {key: value for key, value in arguments.items() if value is not None}
         try:
+            _check_mode(name, given)
             return function(**given)
         except ToolError:
             raise

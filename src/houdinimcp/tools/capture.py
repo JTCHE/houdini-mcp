@@ -15,7 +15,6 @@ from ..rules import playblasts
 
 MUTATES = True  # a capture moves the flags and the frame, and puts them back after
 
-MODES = ("viewport", "quad", "camera", "flipbook", "sheet", "movie", "network")
 
 # The arguments that each mode reads, besides mode and output. An argument
 # that the mode does not read is an error: a dropped argument gives a picture
@@ -46,8 +45,8 @@ def run(mode="viewport", node=None, output=None, camera=None, direction=None,
         color_by=None, color_range=None, fps=24, contour=None, slab=None,
         vectors=None, settle=None, azimuths=None, bounds=None, paths=None,
         force_update=False):
-    if mode not in MODES:
-        raise unknown_mode(mode, MODES)
+    if mode not in READS:
+        raise unknown_mode(mode)
     given = dict(locals())
     film = mode == "flipbook" and viewport.is_movie(output)
     _refuse_unread(mode, given, film)

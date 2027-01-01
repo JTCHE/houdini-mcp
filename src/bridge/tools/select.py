@@ -27,4 +27,4 @@ def tool(paths: Union[str, List[str]] = None) -> str:
 
     Returns JSON with the selected paths.
     """
-    return call_json("select", {"paths": paths})
+    return call_json("select", locals())

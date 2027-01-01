@@ -1,41 +1,36 @@
 """PDG/TOPs handlers."""
-import hou
+from . import find
+
+
+def _pdg_node(path):
+    found = find.node(path).getPDGNode()
+    if not found:
+        raise ValueError(f"No PDG node for: {path}")
+    return found
 
 
 def pdg_cook(path):
     """Start cooking a TOP network (non-blocking)."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     node.executeGraph(False, False, False, False)
     return {"cooking": True, "path": node.path()}
 
 
 def pdg_status(path):
     """Get cook status and work item counts for a TOP network."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    pdg_node = node.getPDGNode()
-    if not pdg_node:
-        raise ValueError(f"No PDG node for: {path}")
+    pdg_node = _pdg_node(path)
     counts = {"waiting": 0, "cooking": 0, "cooked": 0, "failed": 0}
     for wi in pdg_node.workItems:
         name = _state_name(wi.state)
         if name in counts:
             counts[name] += 1
     counts["total"] = sum(counts.values())
-    return {"path": node.path(), **counts}
+    return {"path": path, **counts}
 
 
 def pdg_workitems(path, state=None):
     """List work items for a TOP node, optionally filtered by state."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    pdg_node = node.getPDGNode()
-    if not pdg_node:
-        raise ValueError(f"No PDG node for: {path}")
+    pdg_node = _pdg_node(path)
     items = []
     for wi in pdg_node.workItems:
         wi_state = _state_name(wi.state)
@@ -48,29 +43,22 @@ def pdg_workitems(path, state=None):
             "output_files": [f.path for f in wi.outputFiles],
         }
         items.append(item)
-    return {"path": node.path(), "count": len(items), "work_items": items}
+    return {"path": path, "count": len(items), "work_items": items}
 
 
 def pdg_dirty(path, dirty_all=False):
     """Dirty work items on a TOP node for re-cooking."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    pdg_node = node.getPDGNode()
-    if not pdg_node:
-        raise ValueError(f"No PDG node for: {path}")
+    pdg_node = _pdg_node(path)
     if dirty_all:
         pdg_node.dirtyAllTasks(True)
     else:
         pdg_node.dirty(True)
-    return {"dirtied": True, "path": node.path(), "all": dirty_all}
+    return {"dirtied": True, "path": path, "all": dirty_all}
 
 
 def pdg_cancel(path):
     """Cancel a running PDG cook."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     context = node.getPDGGraphContext()
     if not context:
         raise ValueError(f"No PDG context for: {path}")

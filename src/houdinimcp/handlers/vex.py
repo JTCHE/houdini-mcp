@@ -4,28 +4,16 @@ import re
 
 import hou
 
-from . import nodes as node_handler
-from . import parameters
+from . import find, nodes, parameter_notes
 from ..rules import house
 
 
 def create_wrangle(parent_path, wrangle_type="attribwrangle", name=None, code="",
                    code_file=None, input_path=None):
     """Create a VEX wrangle node with its code, and report what it says."""
-    parent = hou.node(parent_path)
-    if not parent:
-        raise ValueError(f"Parent not found: {parent_path}")
-    node = parent.createNode(wrangle_type, node_name=name)
-    if input_path:
-        source = hou.node(input_path)
-        if not source:
-            raise ValueError(f"Input node not found: {input_path}")
-        node.setInput(0, source)
-    placed = node_handler.place_node(node)
-    report = {"path": node.path(), "name": node.name(), "type": wrangle_type,
-              "position": list(node.position()), **placed}
+    report = nodes.create_node(wrangle_type, parent_path, name, input_path=input_path)
     if code or code_file:
-        report.update(write_snippet(node.path(), code, code_file))
+        report.update(write_snippet(report["path"], code, code_file))
     return report
 
 
@@ -86,9 +74,7 @@ def write_snippet(node_path, code=None, code_file=None, replace=None, parm="snip
                      code that the node holds now, so a wrong edit fails here
                      and not in the cook.
     """
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
+    node = find.node(node_path)
     target = _snippet_parm(node, parm)
     before = target.unexpandedString()
 
@@ -114,7 +100,7 @@ def write_snippet(node_path, code=None, code_file=None, replace=None, parm="snip
     target.set(code)
     report = {"path": node_path, "parm": target.name(), "characters": len(code),
               "source": code_file or ("replace" if replace else "code")}
-    expanded = parameters._expansion_warning(target, target.parmTemplate())
+    expanded = parameter_notes.expansion_warning(target, target.parmTemplate())
     if expanded:
         report["warning"] = expanded
     rule = size_note(code)
@@ -131,9 +117,7 @@ def write_snippet(node_path, code=None, code_file=None, replace=None, parm="snip
 
 def get_wrangle_code(node_path, parm="snippet"):
     """Get the VEX code from a wrangle node, as it was written and as it is used."""
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
+    node = find.node(node_path)
     target = _snippet_parm(node, parm)
     written, used = target.unexpandedString(), target.eval()
     report = {"path": node_path, "parm": target.name(), "code": written}
@@ -142,22 +126,6 @@ def get_wrangle_code(node_path, parm="snippet"):
         report["warning"] = ("Houdini expanded variables in this text. VEX compiles the "
                              "expanded text, not the text that is written here.")
     return report
-
-
-def create_vex_expression(parent_path, attrib_name, expression, run_over="Points"):
-    """Create a wrangle node that evaluates a VEX expression and stores it in an attribute."""
-    parent = hou.node(parent_path)
-    if not parent:
-        raise ValueError(f"Parent not found: {parent_path}")
-    code = f'@{attrib_name} = {expression};'
-    node = parent.createNode("attribwrangle", node_name=f"expr_{attrib_name}")
-    node.parm("snippet").set(code)
-    class_parm = node.parm("class")
-    if class_parm:
-        run_over_map = {"Detail": 0, "Points": 1, "Vertices": 2, "Primitives": 3}
-        val = run_over_map.get(run_over, 1)
-        class_parm.set(val)
-    return {"path": node.path(), "attrib": attrib_name, "code": code}
 
 
 def validate_vex(code):

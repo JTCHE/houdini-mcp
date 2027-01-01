@@ -12,6 +12,8 @@ import time
 
 import hou
 
+from . import find
+
 from .. import protocol
 
 DIRECTORY = os.path.join(protocol.data_dir(), "snapshots")
@@ -38,9 +40,7 @@ def _nodes(paths):
                 raise ValueError(f"Node not found: {parent}")
             found += list(network.glob(pattern))
         else:
-            node = hou.node(path)
-            if node is None:
-                raise ValueError(f"Node not found: {path}")
+            node = find.node(path)
             found.append(node)
     return found
 

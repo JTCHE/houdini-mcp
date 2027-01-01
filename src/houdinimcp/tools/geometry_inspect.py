@@ -8,12 +8,6 @@ from ..handlers import cops, geometry, measure, timing, volumes
 
 MUTATES = False
 
-MODES = ("summary", "points", "prims", "attrib", "groups", "group_members", "bbox",
-         "intrinsics", "nearest", "skeleton", "compare", "try", "volume_stats",
-         "volume_voxels", "volume_sample", "volume_compare", "image", "volume", "export",
-         "fingerprint", "stretch", "inside", "crossings", "distance", "changes",
-         "pattern_motion")
-
 
 def run(path, mode="summary", frames=None, output=None, **options):
     """Read one node, or each node of a list. Every result of a list names
@@ -152,4 +146,4 @@ def _one(path, mode, options, frame=None):
                                 want("limit"))
     if mode == "export":
         return geometry.geo_export(path, want("format", "obj"), want("file"), frame)
-    raise unknown_mode(mode, MODES)
+    raise unknown_mode(mode)

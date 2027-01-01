@@ -4,10 +4,9 @@ A volume shader maps a field through a ramp. The ramp sees only the values from
 the start to the end of its source range: every value past the end gets the
 last colour, and nothing reports it.
 """
-import hou
 import numpy
 
-from . import parameters
+from . import find, parameter_state
 
 VOLUME_NAME = "_volumename"
 # A smaller share of the voxels is noise that a picture does not show.
@@ -17,9 +16,7 @@ SHARE = 0.001
 def of(path):
     """Every source range that the shader at `path`, or a shader inside it,
     reads now: [{"parm", "field", "start", "end"}]."""
-    node = hou.node(path)
-    if node is None:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     found = _within(node)
     if not found:
         raise ValueError(f"{path} has no source range in use that names its volume. Give a "
@@ -43,7 +40,7 @@ def _ranges(shader):
     for pair in shader.parmTuples() if names else ():
         name = pair.name()
         volume = names.get(_stem(name[:-len("range")])) if name.endswith("range") else None
-        if volume is None or len(pair) != 2 or parameters.inert(pair[0]):
+        if volume is None or len(pair) != 2 or parameter_state.inert(pair[0]):
             continue
         # A "... Source Volume" menu at its first item reads the density.
         menu = shader.parm(volume.name()[:-len("name")])

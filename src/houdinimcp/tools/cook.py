@@ -2,13 +2,11 @@
 import hou
 
 from . import as_list, unknown_mode
-from ..handlers import cache, dops, lop, timing
+from ..handlers import cache, dops, find, lop, parameters, timing
 from ..handlers.geometry import failure
 from ..rules import cache_version, playblasts
 
 MUTATES = True
-
-MODES = ("cook", "cache_write", "cache_clear", "sim_step", "sim_reset", "recook")
 
 
 def run(paths, mode="cook", frame_range=None, frames=None, num_steps=1,
@@ -59,23 +57,17 @@ def _cook(paths, frames, writes, force):
     """
     nodes = []
     for path in paths:
-        node = hou.node(path)
-        if not node:
-            raise ValueError(f"Node not found: {path}")
+        node = find.node(path)
         nodes.append(node)
 
     report = {"paths": paths}
     if writes:
         # The same write path as parm_set, so a write that does nothing is
         # named here and not left to look like part of the result.
-        report["parameters"] = [_write(path, values) for path, values in writes.items()]
+        report["parameters"] = [parameters.set_parameters(path, values)
+                                for path, values in writes.items()]
     report.update(timing.cook_over(nodes, frames))
     return report
-
-
-def _write(path, values):
-    from ..handlers import parameters as handler
-    return handler.set_parameters(path, values)
 
 
 def _one(path, mode, frame_range, num_steps):
@@ -89,16 +81,14 @@ def _one(path, mode, frame_range, num_steps):
         return dops.reset_simulation(path)
     if mode == "recook":
         return _recook(path)
-    raise unknown_mode(mode, MODES)
+    raise unknown_mode(mode)
 
 
 def _recook(path):
     """Cook again each node at or under `path` that holds an error or a
     warning, the deepest first. A message that goes away was stale: an earlier
     cook left it, often a script that cooked frames while the viewport did."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
 
     def told(item):
         return list(item.errors()) + list(item.warnings())

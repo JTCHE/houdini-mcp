@@ -13,7 +13,7 @@ READS = {"get": (), "frame": ("frame",), "range": ("start", "end"),
 
 def run(mode="get", frame=None, start=None, end=None, action=None):
     if mode not in READS:
-        raise unknown_mode(mode, READS)
+        raise unknown_mode(mode)
     given = {name for name, value in (("frame", frame), ("start", start), ("end", end),
                                       ("action", action)) if value is not None}
     ignored = sorted(given - set(READS[mode]))

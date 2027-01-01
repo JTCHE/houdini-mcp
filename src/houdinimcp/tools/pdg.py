@@ -5,8 +5,6 @@ from ..rules import cache_version
 
 MUTATES = True
 
-MODES = ("cook", "status", "workitems", "dirty", "cancel")
-
 
 def run(path, mode="status", state=None, dirty_all=False, overwrite=False):
     if overwrite and mode != "cook":
@@ -22,4 +20,4 @@ def run(path, mode="status", state=None, dirty_all=False, overwrite=False):
         return handler.pdg_dirty(path, dirty_all)
     if mode == "cancel":
         return handler.pdg_cancel(path)
-    raise unknown_mode(mode, MODES)
+    raise unknown_mode(mode)

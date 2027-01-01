@@ -12,7 +12,7 @@ from contextlib import contextmanager
 
 import hou
 
-from . import parameters
+from . import find, parameters
 from ..rules import house
 
 # The parameter that names the file a node writes. The first one a node has
@@ -159,9 +159,7 @@ def list_caches(root_path="/obj"):
     Nodes inside a locked asset are left out: they are the machinery of an
     asset, not a cache the user writes.
     """
-    root = hou.node(root_path)
-    if not root:
-        raise ValueError(f"Root not found: {root_path}")
+    root = find.node(root_path)
     rows = []
     for node in root.allSubChildren():
         try:
@@ -182,9 +180,7 @@ def list_caches(root_path="/obj"):
 
 def get_cache_status(path):
     """Get cache status for a file cache node."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     status = {"path": path, "type": node.type().name()}
     for parm_name in ["cachedir", "sopoutput", "file", "loadfromdisk", "basename"]:
         parm = node.parm(parm_name)
@@ -198,9 +194,7 @@ def get_cache_status(path):
 
 def clear_cache(path):
     """Clear cache on a file cache node by pressing the clear button."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     # Try common clear/delete cache button names
     for btn_name in ["clearcache", "clear", "execute"]:
         parm = node.parm(btn_name)
@@ -238,9 +232,7 @@ def write_cache(path, frame_range=None):
     """Write the cache of a node, over its own range or over frame_range, and
     say which frames are on disk."""
     from ..rules import cache_version
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     button = next((name for name in ("execute", "save", "render") if node.parm(name)), None)
     if not button:
         raise ValueError(f"No write cache button found on {path}")

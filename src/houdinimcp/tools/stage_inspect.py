@@ -6,9 +6,6 @@ from ..handlers import lop, timing
 
 MUTATES = False
 
-MODES = ("stage", "prims", "prim", "search", "layer", "attribute", "composition",
-         "variants", "stats", "modified", "lights", "transform", "profile")
-
 
 def run(path, mode="stage", prim_path=None, pattern=None, type_name=None,
         attr_name=None, root_prim="/", max_depth=3, layer_index=0, count=10,
@@ -69,7 +66,7 @@ def _one(path, mode, prim_path, pattern, type_name, attr_name, root_prim, max_de
     if mode == "transform":
         _needs(prim_path, "transform")
         return lop.world_transform(path, prim_path)
-    raise unknown_mode(mode, MODES)
+    raise unknown_mode(mode)
 
 
 def _needs(prim_path, mode):

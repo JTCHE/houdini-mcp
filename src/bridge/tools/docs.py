@@ -1,9 +1,7 @@
 """docs — the official Houdini documentation."""
 import difflib
 import json
-import os
 import re
-import sys
 from urllib.parse import parse_qsl
 
 from houdinimcp import protocol

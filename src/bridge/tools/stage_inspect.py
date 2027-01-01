@@ -9,9 +9,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldH
 
 PARAMS = {
     "path": "The LOP node whose stage to read.",
-    "mode": 'One of "stage", "prims", "prim", "search", "layer", "attribute", '
-            '"composition", "variants", "stats", "modified", "lights", "transform", '
-            '"profile".',
     "prim_path": 'prim, attribute, composition, variants, stats, transform: the prim, for '
                  'example "/world/geo/rock".',
     "pattern": "search: the prim path to match, with * as a wildcard.",
@@ -78,10 +75,4 @@ def tool(path: str, mode: str = "stage", prim_path: str = None, pattern: str = N
 
     Returns JSON.
     """
-    return call_json("stage_inspect", {
-        "path": path, "mode": mode, "prim_path": prim_path, "pattern": pattern,
-        "type_name": type_name, "attr_name": attr_name, "root_prim": root_prim,
-        "max_depth": max_depth, "layer_index": layer_index, "count": count,
-        "include_attrs": include_attrs, "frames": frames,
-        "after_parm": after_parm,
-    }, timeout=180.0)
+    return call_json("stage_inspect", locals(), timeout=180.0)

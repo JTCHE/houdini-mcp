@@ -7,7 +7,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                               idempotentHint=True, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "get", "frame", "range", "playback", "play".',
     "frame": "frame: the frame to go to.",
     "start": "range and playback: the first frame.",
     "end": "range and playback: the last frame.",
@@ -38,5 +37,4 @@ def tool(mode: str = "get", frame: float = None, start: float = None,
 
     Returns JSON.
     """
-    return call_json("playbar", {"mode": mode, "frame": frame, "start": start,
-                                 "end": end, "action": action})
+    return call_json("playbar", locals())

@@ -4,9 +4,6 @@ from ..handlers import hda as handler
 
 MUTATES = True
 
-MODES = ("list", "get", "install", "uninstall", "reload", "update", "create",
-         "sections", "section_get", "section_set")
-
 
 def run(mode="list", node_type=None, category=None, file_path=None, node_path=None,
         name=None, label=None, section_name=None, content=None):
@@ -30,4 +27,4 @@ def run(mode="list", node_type=None, category=None, file_path=None, node_path=No
         return handler.get_hda_section_content(node_type, section_name, category)
     if mode == "section_set":
         return handler.set_hda_section_content(node_type, section_name, content, category)
-    raise unknown_mode(mode, MODES)
+    raise unknown_mode(mode)

@@ -1,15 +1,12 @@
 """Animation and playbar handlers."""
 import hou
 
+from . import find
+
 
 def set_keyframe(node_path, parm_name, frame, value):
     """Set a keyframe on a parameter at a specific frame."""
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
-    parm = node.parm(parm_name)
-    if not parm:
-        raise ValueError(f"Parameter not found: {parm_name} on {node_path}")
+    parm = find.parm(node_path, parm_name)
     key = hou.Keyframe()
     key.setFrame(frame)
     key.setValue(value)
@@ -22,12 +19,7 @@ def set_keyframes(node_path, parm_name, keyframes):
 
     keyframes: list of dicts with 'frame' and 'value' keys.
     """
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
-    parm = node.parm(parm_name)
-    if not parm:
-        raise ValueError(f"Parameter not found: {parm_name} on {node_path}")
+    parm = find.parm(node_path, parm_name)
     for kf in keyframes:
         key = hou.Keyframe()
         key.setFrame(kf["frame"])
@@ -38,24 +30,14 @@ def set_keyframes(node_path, parm_name, keyframes):
 
 def delete_keyframe(node_path, parm_name, frame):
     """Delete a keyframe at a specific frame."""
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
-    parm = node.parm(parm_name)
-    if not parm:
-        raise ValueError(f"Parameter not found: {parm_name} on {node_path}")
+    parm = find.parm(node_path, parm_name)
     parm.deleteKeyframeAtFrame(frame)
     return {"path": node_path, "parm": parm_name, "frame": frame, "deleted": True}
 
 
 def get_keyframes(node_path, parm_name):
     """Get all keyframes on a parameter."""
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
-    parm = node.parm(parm_name)
-    if not parm:
-        raise ValueError(f"Parameter not found: {parm_name} on {node_path}")
+    parm = find.parm(node_path, parm_name)
     keyframes = []
     for key in parm.keyframes():
         keyframes.append({

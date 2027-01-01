@@ -14,8 +14,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "start", "playblast", "progress", "settings", "create", "watch", "stats", '
-            '"compare".',
     "path": "start, progress, settings: the ROP node. playblast: the SOP node to draw.",
     "frame_range": "start: [start, end] or [start, end, step]. Without it the ROP renders "
                    "its own range.",
@@ -124,14 +122,9 @@ def tool(mode: str = "start", path: str = None, frame_range: List[float] = None,
     Returns JSON. A render that writes no file, with no process running, has
     failed: read the node with cook to see the error.
     """
+    params = dict(locals())
     if mode == "watch":
         return json.dumps(_watch(output_path), separators=(",", ":"))
-    params = {"mode": mode, "path": path, "frame_range": frame_range,
-              "render_type": render_type, "name": name, "parent_path": parent_path,
-              "output_path": output_path, "res_scale": res_scale, "wait": wait,
-              "reference": reference, "background": background, "camera": camera,
-              "movie": movie, "fps": fps, "backdrop": backdrop, "rop": rop,
-              "resolution": resolution, "review_png": review_png}
     if mode == "start" and background and is_headless():
         return jobs.start("render", {**params, "background": False})
     return call_json("render", params, timeout=1800.0)

@@ -503,6 +503,7 @@ def run():
 
 SLOT_X = COLUMN_STEP * 0.9   # two nodes closer than this in x and y share a slot
 SLOT_Y = ROW_STEP * 0.9
+ACROSS_GAP = 0.2     # free space round a node in a network that reads from left to right
 
 
 def _component(node):
@@ -531,14 +532,62 @@ def _free_x(x, y, others):
 
 def _push_down(reader, below_y, skip):
     """Move reader, and the nodes of its graph at or under its row, down so
-    that reader sits at below_y (rules 1 and 3). They keep their layout."""
+    that reader sits at below_y (rules 1 and 3). They keep their layout, and so
+    does each other graph that they would cover."""
     delta = _pos(reader)[1] - below_y
     if delta <= 1e-4:
         return
     top = _pos(reader)[1] + 1e-4
-    for node in _component(reader):
-        if node not in skip and _pos(node)[1] <= top:
+    moved, todo = set(), {reader}
+    while todo:
+        group = {node for one in todo for node in _component(one)
+                 if node not in skip and node not in moved and _pos(node)[1] <= top}
+        for node in group:
             node.setPosition(_pos(node) - hou.Vector2(0.0, delta))
+        moved |= group
+        # A node of another graph that the group now covers makes room too.
+        covers = [box(node) for node in group]
+        todo = {node for node in reader.parent().children()
+                if node not in moved and node not in skip and _pos(node)[1] <= top
+                and any(_overlap(box(node), one) for one in covers)}
+
+
+def _place_across(network, nodes):
+    """`place` for a network that reads from left to right, whose nodes differ in
+    height: right of the inputs, or else left of the readers, or else under the
+    lowest node, and then down to the first place that is free. Readers move
+    right to make room."""
+    pending = set(nodes)
+    for node in nodes:
+        pending.discard(node)
+        others = [other for other in network.children() if other != node and other not in pending]
+        inputs = [other for other in node.inputs() if other in others]
+        readers = [other for other in node.outputs() if other in others]
+        if inputs:
+            spot = hou.Vector2(max(_pos(one)[0] for one in inputs) + COLUMN_STEP,
+                               _pos(inputs[0])[1])
+        elif readers:
+            spot = hou.Vector2(min(_pos(one)[0] for one in readers) - COLUMN_STEP,
+                               _pos(readers[0])[1])
+        elif others:
+            spot = _pos(min(others, key=lambda one: _pos(one)[1]))
+        else:
+            spot = hou.Vector2(0.0, 0.0)
+        node.setPosition(spot)
+        for reader in readers:
+            short = spot[0] + COLUMN_STEP - _pos(reader)[0]
+            if short > 1e-4:
+                edge = _pos(reader)[0] - 1e-4
+                for other in _component(reader) - {node} - set(inputs):
+                    if _pos(other)[0] >= edge:
+                        other.setPosition(_pos(other) + hou.Vector2(short, 0.0))
+        taken = [box(other) for other in others]
+        while True:
+            mine = box(node)
+            blocker = next((one for one in taken if _overlap(mine, one, ACROSS_GAP)), None)
+            if blocker is None:
+                break
+            node.setPosition(_pos(node) + hou.Vector2(0.0, blocker[1] - mine[3] - ACROSS_GAP - 1e-3))
 
 
 def place(nodes):
@@ -552,6 +601,9 @@ def place(nodes):
     before = {n: _pos(n) for n in network.children()}
     pending = set(nodes)
     depth = _depths(nodes)
+    if not _vertical(network):
+        _place_across(network, sorted(nodes, key=depth.get))
+        return _moved_since(before)
 
     def is_source(node):
         return not any(i is not None for i in node.inputs())
@@ -711,6 +763,8 @@ def place_chain(chain, reader, index=0):
             lower.setInput(0, upper)
     reader.setInput(index, chain[-1])
     network = reader.parent()
+    if not _vertical(network):
+        return {"moved": place(chain)}
     before = {n: _pos(n) for n in network.children()}
     inside = set(chain)
     # The chain may not rise above its sources outside it (rule 1): when the
@@ -895,6 +949,7 @@ def _box_faults(network, children, mine=None):
     box, two boxes that overlap, and a node inside a box it is not part of.
     With `mine`, only the boxes that hold one of those nodes."""
     faults = []
+    styled = house.on("clean-networks")
     frames = list(network.networkBoxes())
     members = {frame: {item for item in frame.items() if isinstance(item, hou.Node)}
                for frame in frames}

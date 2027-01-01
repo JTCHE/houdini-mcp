@@ -14,7 +14,7 @@ import subprocess
 
 import hou
 
-from . import timing, viewport
+from . import find, timing, viewport
 
 
 class Empty(RuntimeError):
@@ -242,9 +242,7 @@ def capture(node_path=None, output=None, frames=None, resolution=None,
     """
     node = None
     if node_path:
-        node = hou.node(node_path)
-        if not node:
-            raise ValueError(f"Node not found: {node_path}")
+        node = find.node(node_path)
 
     wanted = timing.frame_list(frames, default=[hou.frame()])
     view = camera_node(camera) if camera else None

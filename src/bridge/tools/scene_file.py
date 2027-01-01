@@ -10,8 +10,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "info", "save", "save_next_version", "load", "undo", "redo", "merge", '
-            '"list_file".',
     "path": "save: the file to write; empty saves over the open file. save_next_version: "
             "a versioned file name to count from; empty counts from the open file. load: "
             "the .hip file to open. merge, list_file: the other .hip file.",
@@ -66,8 +64,4 @@ def tool(mode: str = "info", path: str = None, count: int = 1,
 
     Returns JSON.
     """
-    return call_json("scene_file", {"mode": mode, "path": path, "count": count,
-                                    "nodes": nodes,
-                                    "override_reason": override_reason,
-                                    # Only when set: an older plugin does not know it.
-                                    "discard_changes": discard_changes or None}, timeout=900.0)
+    return call_json("scene_file", locals(), timeout=900.0)

@@ -6,8 +6,6 @@ from ..connection import call_json
 ANNOTATIONS = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "scene", "network", "children", "search", "node_types", "errors", '
-            '"materials", "lights", "takes", "caches", "render_nodes", "cameras", "viewports", "changes".',
     "path": 'A node path such as "/obj" or "/obj/geo1": the network to list or to search.',
     "pattern": "search, network, node_types: keep the names that match, with no case. * "
                'and ? are wildcards, a text with no wildcard matches a part of the name, '
@@ -46,7 +44,6 @@ def tool(mode: str = "scene", path: str = None, pattern: str = None,
                          keeps the names or labels that match.
         "errors"       — every node under `path` that has a cook error.
         "materials"    — the materials in `path` (default /mat) and the types.
-        "lights"       — the lights on the USD stage of the LOP node `path`.
         "takes"        — the takes, and which take is current.
         "caches"       — file caches under `path` and their state on disk.
         "render_nodes" — the ROP nodes in /out.
@@ -72,8 +69,4 @@ def tool(mode: str = "scene", path: str = None, pattern: str = None,
     Returns JSON. A path that does not exist comes back as an error, not as an
     empty list.
     """
-    return call_json("scene_overview", {
-        "mode": mode, "path": path, "pattern": pattern,
-        "node_type": node_type, "category": category, "recursive": recursive,
-        "compact": compact,
-    })
+    return call_json("scene_overview", locals())

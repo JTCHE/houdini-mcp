@@ -2,14 +2,10 @@
 import hou
 
 from . import as_list, unknown_mode
-from ..handlers import animation, cache, chops, context, cops, dops, materials, nodes, \
-    parameters, rendering, timing, vex
+from ..handlers import (animation, cache, chops, context, dops, name_check, node_info,
+                        parameter_reads, placement, time_dependency, timing, vex)
 
 MUTATES = False
-
-MODES = ("info", "parms", "schema", "changed", "names", "expression", "keyframes", "code",
-         "upstream", "explain", "material", "image", "channels", "simulation",
-         "render_settings", "cache", "time_dependency", "validate", "readers", "layout")
 
 
 def run(paths, mode="info", parm=None, include_all_parms=False, object_name=None,
@@ -41,7 +37,7 @@ def _one(path, mode, parm, include_all_parms, object_name, field_name, channel, 
     if after_parm and mode != "time_dependency":
         raise ValueError(f"after_parm is read by mode 'time_dependency', not by mode '{mode}'.")
     if mode == "time_dependency":
-        report = nodes.time_dependency(path, frames)
+        report = time_dependency.time_dependency(path, frames)
         if after_parm:
             node = hou.node(path)
             report["after_parm"] = timing.after_parm(after_parm,
@@ -53,20 +49,20 @@ def _one(path, mode, parm, include_all_parms, object_name, field_name, channel, 
             path, mode, parm, include_all_parms, object_name, field_name, channel,
             start, end, pattern, has_expression, fields=fields))
     if mode == "info":
-        return nodes.get_node_info(path, include_all_parms)
+        return node_info.get_node_info(path, include_all_parms)
     if mode == "parms":
-        return parameters.get_parameters(path, parm, pattern, has_expression,
+        return parameter_reads.get_parameters(path, parm, pattern, has_expression,
                                          fields=fields)
     if mode == "schema":
-        return parameters.get_parameter_schema(path, parm, pattern)
+        return parameter_reads.get_parameter_schema(path, parm, pattern)
     if mode == "changed":
-        return parameters.get_parameters(path, parm, pattern, has_expression,
+        return parameter_reads.get_parameters(path, parm, pattern, has_expression,
                                          changed_only=True, fields=fields)
     if mode == "names":
-        return nodes.name_parameters(path, pattern)
+        return parameter_reads.name_parameters(path, pattern)
     if mode == "expression":
         _needs(parm, "expression", "a parameter name")
-        return parameters.get_expression(path, parm)
+        return parameter_reads.get_expression(path, parm)
     if mode == "keyframes":
         _needs(parm, "keyframes", "a parameter name")
         return animation.get_keyframes(path, parm)
@@ -76,10 +72,6 @@ def _one(path, mode, parm, include_all_parms, object_name, field_name, channel, 
         return context.upstream(path, depth)
     if mode == "explain":
         return context.explain_node(path)
-    if mode == "material":
-        return materials.get_material_info(path)
-    if mode == "image":
-        return cops.get_cop_info(path)
     if mode == "channels":
         if channel or start is not None or end is not None:
             return chops.get_chop_data(path, channel, start, end)
@@ -94,18 +86,16 @@ def _one(path, mode, parm, include_all_parms, object_name, field_name, channel, 
         return {"simulation": dops.get_simulation_info(path),
                 "objects": dops.list_dop_objects(path),
                 "memory": dops.get_sim_memory_usage(path)}
-    if mode == "render_settings":
-        return rendering.get_render_settings(path)
     if mode == "cache":
         return cache.get_cache_status(path)
     if mode == "validate":
-        return nodes.validate_names(path)
+        return name_check.validate_names(path)
     if mode == "layout":
-        return nodes.layout_problems(path)
+        return placement.layout_problems(path)
     if mode == "readers":
         _needs(parm, "readers", "a parameter name")
-        return parameters.readers(path, parm)
-    raise unknown_mode(mode, MODES)
+        return parameter_reads.readers(path, parm)
+    raise unknown_mode(mode)
 
 
 def _needs(value, mode, what):

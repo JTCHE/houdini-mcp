@@ -6,7 +6,7 @@ import re
 
 import hou
 
-from . import layout
+from . import find, layout
 
 # A relative node path in a parameter or in code: ../name, ../../a/b, ./name.
 RELATIVE = re.compile(r"(?<![\w.$/])((?:\.\./)+|\./)([A-Za-z_][\w.-]*(?:/[\w.-]+)*)")
@@ -82,9 +82,7 @@ def split(network_path, stages):
     subnet for each stage, and wire every result that crosses a stage through
     an OUT_ Null and an IN_ Object Merge. Node paths in parameters and in code
     are rewritten for the new places."""
-    network = hou.node(network_path)
-    if network is None:
-        raise ValueError(f"Node not found: {network_path}")
+    network = find.node(network_path)
     if network.childTypeCategory() != hou.sopNodeTypeCategory():
         raise ValueError(f"{network_path} is not a SOP network. split works on SOPs, "
                          f"where an Object Merge can read another stage.")

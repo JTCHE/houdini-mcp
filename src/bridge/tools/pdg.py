@@ -9,7 +9,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
 
 PARAMS = {
     "path": "The TOP network or the TOP node.",
-    "mode": 'One of "status", "workitems", "cook", "dirty", "cancel".',
     "state": 'workitems: keep the items in this state, for example "failed" or "cooked".',
     "dirty_all": "dirty: also remove the outputs of the node on disk.",
     "overwrite": "cook: let the tasks replace cache files that are on disk. Only when the "
@@ -39,6 +38,4 @@ def tool(path: str, mode: str = "status", state: str = None,
     Returns JSON. A failed item holds the command and the log path: read those
     before you change the network.
     """
-    return call_json("pdg", {"path": path, "mode": mode, "state": state,
-                             "dirty_all": dirty_all,
-                             "overwrite": overwrite or None}, timeout=300.0)
+    return call_json("pdg", locals(), timeout=300.0)

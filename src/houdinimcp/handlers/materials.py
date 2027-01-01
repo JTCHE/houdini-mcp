@@ -1,12 +1,12 @@
 """Material handlers: list, read, make and assign materials, and material builders."""
 import hou
 
+from . import find, placement
+
 
 def list_materials(mat_path="/mat"):
     """List all materials in a material network."""
-    mat_node = hou.node(mat_path)
-    if not mat_node:
-        raise ValueError(f"Material network not found: {mat_path}")
+    mat_node = find.node(mat_path)
     materials = []
     for child in mat_node.children():
         materials.append({
@@ -17,31 +17,10 @@ def list_materials(mat_path="/mat"):
     return {"path": mat_path, "count": len(materials), "materials": materials}
 
 
-def get_material_info(path):
-    """Get detailed info about a material node."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Material not found: {path}")
-    parms = {}
-    for parm in node.parms():
-        if not parm.isAtDefault():
-            parms[parm.name()] = str(parm.eval())
-    return {
-        "path": node.path(),
-        "type": node.type().name(),
-        "label": node.type().description(),
-        "non_default_parms": parms,
-    }
-
-
 def assign_material(node_path, material_path):
     """Assign a material to a node by setting shop_materialpath."""
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
-    mat = hou.node(material_path)
-    if not mat:
-        raise ValueError(f"Material not found: {material_path}")
+    node = find.node(node_path)
+    find.node(material_path)
     parm = node.parm("shop_materialpath")
     if parm:
         parm.set(material_path)
@@ -95,9 +74,7 @@ def material_builder(parent_path=None, kind="karma", name=None, shader_path=None
         raise ValueError(f"material_type must be one of {', '.join(_BUILDERS)}, not '{kind}'.")
     mask_name, render_context, label, default_name = _BUILDERS[kind]
     mask = getattr(voptoolutils, mask_name)
-    shader = hou.node(shader_path) if shader_path else None
-    if shader_path and shader is None:
-        raise ValueError(f"Node not found: {shader_path}")
+    shader = find.node(shader_path) if shader_path else None
     parent = shader.parent() if shader else hou.node(parent_path or "")
     if parent is None:
         raise ValueError("material_builder needs parent_path (a Material Library LOP or a "
@@ -107,6 +84,7 @@ def material_builder(parent_path=None, kind="karma", name=None, shader_path=None
         builder = voptoolutils._setupMtlXBuilderSubnet(
             destination_node=parent, name=name or default_name, mask=mask,
             folder_label=label, render_context=render_context)
+        placement.place_nodes([builder])
         return {"path": builder.path(), "kind": kind,
                 "children": [child.name() for child in builder.children()]}
     return _move_shader(parent, shader, kind, name, mask, render_context, label)

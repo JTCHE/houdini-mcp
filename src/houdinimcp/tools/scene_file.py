@@ -5,8 +5,6 @@ from . import unknown_mode
 from ..handlers import scene
 from ..rules import playblasts, saved_networks
 
-MODES = ("info", "save", "save_next_version", "load", "undo", "redo", "merge", "list_file")
-
 
 def MUTATES(params):
     # An undo inside an undo group would undo the group itself.
@@ -43,7 +41,7 @@ def run(mode="info", path=None, count=1, nodes=None, override_reason=None,
         return scene.list_file(path, nodes)
     if mode in ("undo", "redo"):
         return _step(mode, count)
-    raise unknown_mode(mode, MODES)
+    raise unknown_mode(mode)
 
 
 def _asked(result, reason):

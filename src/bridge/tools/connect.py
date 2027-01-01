@@ -9,7 +9,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=False,
                               idempotentHint=True, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "connect", "disconnect", "reorder".',
     "items": 'A list of wires for "connect" or "disconnect", each a dictionary with the '
              'keys of one wire, for example {"src_path": "/obj/geo1/grid1", "dst_path": '
              '"/obj/geo1/mountain1"}. An argument outside items is the default for each one.',
@@ -52,10 +51,4 @@ def tool(mode: str = "connect",
     Returns JSON, one line for each wire, with the paths that Houdini used.
     An input index that the node does not have is reported, not dropped.
     """
-    arguments = {"mode": mode, "items": items, "dst_input_index": dst_input_index,
-                 "src_output_index": src_output_index, "input_index": input_index}
-    arguments.update({key: value for key, value in (
-        ("src_path", src_path), ("dst_path", dst_path), ("path", path),
-        ("input_indices", input_indices),
-    ) if value is not None})
-    return call_json("connect", arguments)
+    return call_json("connect", locals())

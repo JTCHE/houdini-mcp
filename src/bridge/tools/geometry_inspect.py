@@ -12,11 +12,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempot
 PARAMS = {
     "path": "The SOP or COP node to read, or a list. A list keeps going after a node that "
             "fails, and each result names its path.",
-    "mode": 'One of "summary", "points", "prims", "attrib", "groups", "group_members", '
-            '"bbox", "intrinsics", "nearest", "skeleton", "compare", "try", "volume_stats", '
-            '"volume_voxels", "volume_sample", "volume_compare", "image", "volume", "export", '
-            '"fingerprint", "stretch", "inside", "crossings", "distance", "changes", '
-            '"pattern_motion".',
     "start": "points, prims, attrib: the first element. Page with it.",
     "count": "points, prims: how many elements. Keep it small: a large read is slow.",
     "attribs": 'points: the attributes to return, for example ["P", "Cd"]. changes: the '
@@ -201,14 +196,4 @@ def tool(path: Union[str, List[str]], mode: str = "summary", start: int = 0, cou
     Returns JSON. A large read is slow: keep `count` small and page with
     `start`.
     """
-    return call_json("geometry_inspect", {
-        "path": path, "mode": mode, "start": start, "count": count,
-        "attribs": attribs, "attrib_name": attrib_name, "attrib_class": attrib_class,
-        "group_name": group_name, "group_type": group_type, "prim_index": prim_index,
-        "position": position, "plane_name": plane_name, "format": format,
-        "file": file, "output": output, "frames": frames, "unique": unique, "against": against,
-        "match_attrib": match_attrib, "pattern": pattern, "name": name, "names": names,
-        "positions": positions, "from_node": from_node, "steps": steps, "bins": bins,
-        "limit": limit, "reduce": reduce, "threshold": threshold, "renamed": renamed,
-        "split_by": split_by, "along": along,
-    }, timeout=300.0)
+    return call_json("geometry_inspect", locals(), timeout=300.0)

@@ -15,8 +15,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "action": 'One of "status", "list", "attach", "detach", "interrupt", "start", '
-              '"start_gui", "stop".',
     "hip": "start and start_gui: the .hip file to open.",
     "port": "attach: the port of the Houdini to talk to, from list. interrupt: the "
             "Houdini to interrupt, when not the attached one.",

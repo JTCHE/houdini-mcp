@@ -15,7 +15,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempot
                               openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "viewport", "quad", "camera", "flipbook", "sheet", "movie", "network".',
     "node": "The node to look at. It gets the display flag for the picture, and the flag "
             "goes back after. The picture shows its network. Without `frame`, the view also "
             "frames it.",
@@ -180,22 +179,7 @@ def tool(mode: str = "viewport", node: str = None, output: str = None,
     Houdini without a GUI has no viewport: then the result says so and names
     the next action.
     """
-    result = call("capture", {"mode": mode, "node": node, "output": output,
-                              "camera": camera, "direction": direction,
-                              "shading": shading, "renderer": renderer,
-                              "frame": frame, "target": target,
-                              "look_from": look_from, "radius": radius,
-                              "fill": fill, "frame_range": frame_range,
-                              "frames": frames, "resolution": resolution,
-                              "azimuth": azimuth, "elevation": elevation,
-                              "start": start, "step": step, "count": count,
-                              "columns": columns, "tile_width": tile_width,
-                              "background": background, "reference": reference,
-                              "color_by": color_by, "color_range": color_range,
-                              "fps": fps, "contour": contour, "slab": slab,
-                              "vectors": vectors, "settle": settle,
-                              "azimuths": azimuths, "bounds": bounds, "paths": paths,
-                              "force_update": force_update},
+    result = call("capture", locals(),
                   timeout=300.0 + (settle or 0) * 1.5 * _count(frames)
                   + (FLIPBOOK_START_SECONDS
                      + FLIPBOOK_FRAME_SECONDS * _count(frames or _span(frame_range))

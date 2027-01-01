@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 import hou
 
-from . import panel_place
+from . import find, panel_place
 
 
 def list_panes():
@@ -107,9 +107,7 @@ def set_current_network(path):
     editor = hou.ui.paneTabOfType(hou.paneTabType.NetworkEditor)
     if not editor:
         raise RuntimeError("No network editor found")
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     editor.setCurrentNode(node)
     return {"path": path}
 
@@ -140,9 +138,7 @@ def kept_display(node_path):
     if not node_path:
         yield None
         return
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
+    node = find.node(node_path)
     before = {}
     for name, read in (("display", "displayNode"), ("render", "renderNode")):
         try:

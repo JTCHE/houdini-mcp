@@ -8,8 +8,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
                               idempotentHint=False, openWorldHint=False)
 
 PARAMS = {
-    "mode": 'One of "list", "get", "install", "uninstall", "reload", "update", "create", '
-            '"sections", "section_get", "section_set".',
     "node_type": 'get, sections, section_get, section_set: the asset type, as list names '
                  'it, for example "labs::edge_damage::1.0", or with its category, '
                  '"Sop/labs::edge_damage::1.0".',
@@ -54,8 +52,4 @@ def tool(mode: str = "list", node_type: str = None, category: str = None,
     Returns JSON. "install" and "uninstall" change every node of that type in
     the session.
     """
-    return call_json("hda", {"mode": mode, "node_type": node_type,
-                             "category": category, "file_path": file_path,
-                             "node_path": node_path, "name": name, "label": label,
-                             "section_name": section_name, "content": content},
-                     timeout=120.0)
+    return call_json("hda", locals(), timeout=120.0)

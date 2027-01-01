@@ -8,7 +8,7 @@ import time
 
 import hou
 
-from ..handlers import nodes
+from ..handlers import listing
 
 MUTATES = False
 
@@ -35,5 +35,5 @@ def run(limit=100, severity=None, source=None, node_errors=True,
     report = {"count": len(entries), "log": entries[-limit:]}
     if node_errors:
         # A cook error also hides behind an empty geometry result, so read it here.
-        report["node_errors"] = nodes.find_error_nodes(root_path, node_limit)
+        report["node_errors"] = listing.find_error_nodes(root_path, node_limit)
     return report

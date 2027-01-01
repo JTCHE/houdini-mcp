@@ -11,7 +11,7 @@ from contextlib import redirect_stdout, redirect_stderr
 import hou
 
 from .. import protocol, watchdog
-from . import cache, parameters
+from . import cache, parameter_kinds, parameter_notes, parameters
 from ..rules import guard, house, processes
 
 LIMIT = 20_000
@@ -136,8 +136,8 @@ class _Writes:
             return set_comment(node, *rest, **named)
 
         def watched_parm_set(parm, value, *rest, **named):
-            before = parameters._before(parm)
-            target = parameters._referenced(parm)
+            before = parameter_notes.held_before(parm)
+            target = parameter_kinds.referenced(parm)
             result = _naming_lock([parm], lambda: parm_set(parm, value, *rest, **named))
             record(parm, value, target, before)
             return result
@@ -148,8 +148,8 @@ class _Writes:
             return result
 
         def watched_tuple_set(parm_tuple, values, *rest, **named):
-            befores = [parameters._before(parm) for parm in parm_tuple]
-            targets = [parameters._referenced(parm) for parm in parm_tuple]
+            befores = [parameter_notes.held_before(parm) for parm in parm_tuple]
+            targets = [parameter_kinds.referenced(parm) for parm in parm_tuple]
             result = _naming_lock(parm_tuple,
                                   lambda: tuple_set(parm_tuple, values, *rest, **named))
             for parm, value, target, before in zip(parm_tuple, values, targets, befores):
@@ -158,9 +158,9 @@ class _Writes:
 
         def watched_set_parms(node, values, *rest, **named):
             parms = {name: node.parm(name) for name in values}
-            targets = {name: parm and parameters._referenced(parm)
+            targets = {name: parm and parameter_kinds.referenced(parm)
                        for name, parm in parms.items()}
-            befores = {name: parm and parameters._before(parm) for name, parm in parms.items()}
+            befores = {name: parm and parameter_notes.held_before(parm) for name, parm in parms.items()}
             result = _naming_lock(parms.values(),
                                   lambda: set_parms(node, values, *rest, **named))
             for name, parm in parms.items():
@@ -195,8 +195,8 @@ class _Writes:
         found = []
         for parm, value, target, before, expression in self.writes.values():
             try:
-                found += (parameters.script_expression_notes(parm) if expression else
-                          parameters.script_write_notes(parm, value, target, before))
+                found += (parameter_notes.script_expression_notes(parm) if expression else
+                          parameter_notes.script_write_notes(parm, value, target, before))
             except Exception:
                 continue  # the parameter or its node went away
         return found

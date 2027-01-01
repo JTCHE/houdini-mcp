@@ -1,6 +1,22 @@
 """USD/Solaris (LOP) handlers."""
 import hou
 
+from . import find
+
+
+def _stage(path):
+    stage = find.node(path).stage()
+    if not stage:
+        raise ValueError(f"No USD stage on: {path}")
+    return stage
+
+
+def _prim(path, prim_path):
+    prim = _stage(path).GetPrimAtPath(prim_path)
+    if not prim:
+        raise ValueError(f"Prim not found: {prim_path}")
+    return prim
+
 
 def reload_changed_layers():
     """Reload each USD layer whose file changed on disk since it was loaded.
@@ -25,16 +41,11 @@ def reload_changed_layers():
 
 def lop_stage_info(path):
     """Get USD stage info from a LOP node: prims, layers, time codes."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
+    stage = _stage(path)
     root_prims = [str(p.GetPath()) for p in stage.GetPseudoRoot().GetChildren()]
     default_prim = str(stage.GetDefaultPrim().GetPath()) if stage.HasDefaultPrim() else None
     return {
-        "path": node.path(),
+        "path": path,
         "prim_count": len(list(stage.Traverse())),
         "root_prims": root_prims,
         "default_prim": default_prim,
@@ -46,15 +57,7 @@ def lop_stage_info(path):
 
 def lop_prim_get(path, prim_path, include_attrs=False):
     """Get details of a specific USD prim."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
-    prim = stage.GetPrimAtPath(prim_path)
-    if not prim:
-        raise ValueError(f"Prim not found: {prim_path}")
+    prim = _prim(path, prim_path)
     info = {
         "prim_path": str(prim.GetPath()),
         "type": str(prim.GetTypeName()),
@@ -71,9 +74,7 @@ def lop_prim_get(path, prim_path, include_attrs=False):
 
 def lop_prim_search(path, pattern, type_name=None):
     """Search for USD prims matching a pattern."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     rule = hou.LopSelectionRule()
     rule.setPathPattern(pattern)
     if type_name:
@@ -89,29 +90,19 @@ def lop_prim_search(path, pattern, type_name=None):
 
 def lop_layer_info(path):
     """Get USD layer stack info from a LOP node."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
+    stage = _stage(path)
     layers = []
     for layer in stage.GetLayerStack():
         layers.append({
             "identifier": layer.identifier,
             "path": layer.realPath,
         })
-    return {"path": node.path(), "layers": layers, "count": len(layers)}
+    return {"path": path, "layers": layers, "count": len(layers)}
 
 
 def list_usd_prims(path, root_prim="/", max_depth=3):
     """List USD prims up to a given depth."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
+    stage = _stage(path)
     prims = []
 
     def _walk(prim, depth):
@@ -135,15 +126,7 @@ def list_usd_prims(path, root_prim="/", max_depth=3):
 
 def get_usd_attribute(path, prim_path, attr_name):
     """Get a specific USD attribute value."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
-    prim = stage.GetPrimAtPath(prim_path)
-    if not prim:
-        raise ValueError(f"Prim not found: {prim_path}")
+    prim = _prim(path, prim_path)
     attr = prim.GetAttribute(attr_name)
     if not attr:
         raise ValueError(f"Attribute not found: {attr_name}")
@@ -154,9 +137,7 @@ def world_transform(path, prim_path):
     """Where a prim is in the world at the current frame: the composed
     transform of the prim and every parent, not the local xformOps."""
     from pxr import Usd, UsdGeom
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     prim = node.stage().GetPrimAtPath(prim_path)
     if not prim:
         raise ValueError(f"Prim not found: {prim_path}")
@@ -172,35 +153,9 @@ def world_transform(path, prim_path):
             "scale": [round(value, 6) for value in parts["scale"]]}
 
 
-def set_usd_attribute(path, prim_path, attr_name, value):
-    """Set a USD attribute value."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
-    prim = stage.GetPrimAtPath(prim_path)
-    if not prim:
-        raise ValueError(f"Prim not found: {prim_path}")
-    attr = prim.GetAttribute(attr_name)
-    if not attr:
-        raise ValueError(f"Attribute not found: {attr_name}")
-    attr.Set(value)
-    return {"prim": prim_path, "attr": attr_name, "set": True}
-
-
 def get_usd_prim_stats(path, prim_path):
     """Get stats about a USD prim: child count, attr count, etc."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
-    prim = stage.GetPrimAtPath(prim_path)
-    if not prim:
-        raise ValueError(f"Prim not found: {prim_path}")
+    prim = _prim(path, prim_path)
     return {
         "prim": prim_path,
         "type": str(prim.GetTypeName()),
@@ -213,12 +168,7 @@ def get_usd_prim_stats(path, prim_path):
 
 def get_last_modified_prims(path, count=10):
     """Get recently modified prims from the edit target layer."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
+    stage = _stage(path)
     edit_layer = stage.GetEditTarget().GetLayer()
     prims = []
     for prim_path in edit_layer.rootPrims:
@@ -228,26 +178,9 @@ def get_last_modified_prims(path, count=10):
     return {"path": path, "prims": prims}
 
 
-def create_lop_node(parent_path, node_type, name=None):
-    """Create a LOP node."""
-    parent = hou.node(parent_path)
-    if not parent:
-        raise ValueError(f"Parent not found: {parent_path}")
-    node = parent.createNode(node_type, node_name=name)
-    return {"path": node.path(), "name": node.name(), "type": node_type}
-
-
 def get_usd_composition(path, prim_path):
     """Get composition arcs (references, payloads, inherits, etc.) for a prim."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
-    prim = stage.GetPrimAtPath(prim_path)
-    if not prim:
-        raise ValueError(f"Prim not found: {prim_path}")
+    prim = _prim(path, prim_path)
     stack = []
     for spec in prim.GetPrimStack():
         entry = {"layer": spec.layer.identifier.split(":SDF_FORMAT_ARGS:")[0],
@@ -285,15 +218,7 @@ def _layer_source(layer):
 
 def get_usd_variants(path, prim_path):
     """Get variant sets and selections for a prim."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
-    prim = stage.GetPrimAtPath(prim_path)
-    if not prim:
-        raise ValueError(f"Prim not found: {prim_path}")
+    prim = _prim(path, prim_path)
     variant_sets = {}
     for vs_name in prim.GetVariantSets().GetNames():
         vs = prim.GetVariantSet(vs_name)
@@ -306,12 +231,7 @@ def get_usd_variants(path, prim_path):
 
 def inspect_usd_layer(path, layer_index=0):
     """Inspect a specific USD layer by index in the stack."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
+    stage = _stage(path)
     layers = stage.GetLayerStack()
     if layer_index >= len(layers):
         raise ValueError(f"Layer index {layer_index} out of range (max {len(layers) - 1})")
@@ -326,12 +246,7 @@ def inspect_usd_layer(path, layer_index=0):
 
 def list_lights(path):
     """List all light prims in a USD stage."""
-    node = hou.node(path)
-    if not node:
-        raise ValueError(f"Node not found: {path}")
-    stage = node.stage()
-    if not stage:
-        raise ValueError(f"No USD stage on: {path}")
+    stage = _stage(path)
     lights = []
     for prim in stage.Traverse():
         type_name = str(prim.GetTypeName())
@@ -343,24 +258,6 @@ def list_lights(path):
     return {"path": path, "count": len(lights), "lights": lights}
 
 
-def lop_import(path, file, method="reference", prim_path=None):
-    """Import a USD file via reference or sublayer."""
-    parent = hou.node(path)
-    if not parent:
-        raise ValueError(f"Parent path not found: {path}")
-    if method == "reference":
-        node = parent.createNode("reference", "usd_import")
-        node.parm("filepath1").set(file)
-        if prim_path:
-            node.parm("primpath").set(prim_path)
-    elif method == "sublayer":
-        node = parent.createNode("sublayer", "usd_import")
-        node.parm("filepath1").set(file)
-    else:
-        raise ValueError(f"Unknown import method: {method}")
-    return {"imported": True, "path": node.path(), "file": file, "method": method}
-
-
 def profile_chain(path, after_parm=None):
     """Each LOP node of the chain that ends at `path`, inputs first: its cook
     time, its prim count by type, and the prims it adds. It finds the node
@@ -369,9 +266,7 @@ def profile_chain(path, after_parm=None):
     that one parameter edit causes instead (see timing.after_parm)."""
     import time
     from . import timing
-    node = hou.node(path)
-    if node is None:
-        raise ValueError(f"Node not found: {path}")
+    node = find.node(path)
     if not isinstance(node, hou.LopNode):
         raise ValueError(f"{path} is not a LOP node.")
     chain = [one for one in node.inputAncestors() if isinstance(one, hou.LopNode)]

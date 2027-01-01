@@ -6,6 +6,8 @@ calls: the work of the user, not the work of the agent.
 """
 import hou
 
+from . import find
+
 # network path -> the state at the end of the last call.
 WATCHED = {}
 
@@ -96,9 +98,7 @@ def _diff(old, new):
 def changes(path):
     """What changed in the network `path` since the last call of the agent.
     The first call starts to watch it."""
-    network = hou.node(path)
-    if network is None:
-        raise ValueError(f"Node not found: {path}")
+    network = find.node(path)
     now = snapshot(network)
     old = WATCHED.get(network.path())
     WATCHED[network.path()] = now

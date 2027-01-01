@@ -9,15 +9,6 @@ import hou
 from ..rules import saved_networks
 
 
-def get_asset_lib_status():
-    """Checks if the user toggled asset library usage in hou.session."""
-    use_assetlib = getattr(hou.session, "houdinimcp_use_assetlib", False)
-    msg = ("Asset library usage is enabled."
-           if use_assetlib
-           else "Asset library usage is disabled.")
-    return {"enabled": use_assetlib, "message": msg}
-
-
 def get_scene_info():
     """Returns basic info about the current .hip file and a few top-level nodes."""
     try:

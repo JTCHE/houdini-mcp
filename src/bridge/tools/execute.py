@@ -15,7 +15,6 @@ ANNOTATIONS = ToolAnnotations(readOnlyHint=False, destructiveHint=True,
 
 PARAMS = {
     "source": "The code: Python, HScript, an expression or VEX, as mode says.",
-    "mode": 'One of "python", "hscript", "expression", "vex_check", "env", "job".',
     "language": 'expression: "hscript" or "python".',
     "name": 'env: the Houdini variable to read, for example "HIP".',
     "file": 'A Python file to run instead of source, as from a shell: __file__ is its '

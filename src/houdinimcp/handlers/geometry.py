@@ -10,7 +10,7 @@ import tempfile
 
 import hou
 
-from . import match
+from . import find, match
 
 # The output of a node that `resolve` reads, by path. A KineFX import puts the
 # mesh on output 0 and the skeletons on 1 and 2. The tool sets it for the
@@ -46,9 +46,7 @@ def resolve(node_path, frame=None):
     `frame` reads the geometry at another frame and does not move the playbar,
     so a read never changes the frame that the user works on.
     """
-    node = hou.node(node_path)
-    if not node:
-        raise ValueError(f"Node not found: {node_path}")
+    node = find.node(node_path)
     if not hasattr(node, "geometry"):
         raise ValueError(f"{node_path} is a {node.type().category().name()} node, and it "
                          f"makes no geometry. Read a SOP node, or read a LOP stage with "
@@ -499,14 +497,6 @@ def _no_attrib(geometry, name, attrib_class):
     have = [attribute.name() for attribute in finder()]
     return (f"No {attrib_class} attribute '{name}'. This geometry has: "
             f"{', '.join(have) or 'none'}.")
-
-
-def set_detail_attrib(node_path, attrib_name, value, frame=None):
-    """Set a detail (global) attribute value."""
-    node, geo = resolve(node_path, frame)
-    geo.addAttrib(hou.attribType.Global, attrib_name, value)
-    geo.setGlobalAttribValue(attrib_name, value)
-    return {"path": node_path, "attrib": attrib_name, "value": value}
 
 
 def get_groups(node_path, group_type="point", frame=None):
