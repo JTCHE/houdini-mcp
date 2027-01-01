@@ -1,7 +1,8 @@
 """The network dots that hold the long wires in their lanes."""
 import hou
 
-from . import drawing, spacing
+from . import drawing, spacing, wire_faults
+from . import lanes as lane_rules
 
 UNDER_SOURCE = 0.45    # from a source down to the dot of a wire that leaves it
 ABOVE_READER = 0.3     # from the top of a reader up to the dot of its nearest wire
@@ -69,6 +70,39 @@ def route(wires, lanes, rewire=None):
     return list(dict.fromkeys(changed))
 
 
+def split_levels(wires, lanes):
+    """The lanes that keep rounded wires apart. A rounded wire runs across just under its
+    source, so two sources in one row can draw their wires on one line: a dot under one of
+    them brings its wires lower."""
+    if not wires or not drawing.rounded(wires[0][0].parent()):
+        return []
+    way = {}        # (reader, input index) -> the dots on the way there
+    for lane, stops in _stops(wires, lanes):
+        passed = []
+        for spot, readers in stops:
+            passed.append(spot)
+            way.update((pair, list(passed)) for pair in readers)
+    runs, direct = {}, {}
+    for source, output, reader, index, _ in wires:
+        pair, feeder = (reader, index), (source, output)
+        line = drawing.wire_line([drawing.out_point(source, output), *way.get(pair, []),
+                                  drawing.in_point(reader, index)], True)
+        runs.setdefault(feeder, []).append((reader, wire_faults.runs(line)))
+        if pair not in way:
+            direct.setdefault(feeder, []).append(pair)
+    found = []
+    # The source with the fewest wires gets the dot.
+    for feeder, pairs in sorted(direct.items(), key=lambda item: len(item[1])):
+        if any(reader != other_reader and wire_faults.on_top(line, other_line)
+               for other, others in runs.items() if other[0] != feeder[0]
+               for reader, line in runs[feeder] for other_reader, other_line in others):
+            lane = lane_rules.Lane(*feeder, feeder[0], False)
+            lane.readers, lane.under = pairs, True
+            found.append(lane)
+            runs.pop(feeder)
+    return found
+
+
 def _stops(wires, lanes):
     """[(lane, [(position of a dot, [(reader, input index) that it feeds])])]."""
     if not lanes:
@@ -94,6 +128,9 @@ def _stops(wires, lanes):
     found = []
     for lane in lanes:
         stops = []
+        if lane.under:
+            found.append((lane, [(spot(lane, after(lane.source)), lane.readers)]))
+            continue
         if lane.place is not None or lane.anchor != lane.source:
             stops.append((spot(lane, after(lane.source)), []))
         if lane.place is None and lane.anchor != lane.source:

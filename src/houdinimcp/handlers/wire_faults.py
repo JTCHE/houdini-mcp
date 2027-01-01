@@ -61,13 +61,13 @@ def _overlaps(network, children, curved):
             if source is not None:
                 line = drawing.wire_line([drawing.out_point(source, connection.outputIndex()),
                                           drawing.in_point(item, connection.inputIndex())], curved)
-                pieces.append((graph.source(source)[0], item, _runs(line)))
+                pieces.append((graph.source(source)[0], item, runs(line)))
     return [(item, other) for (root, item, runs), (other_root, other, other_runs)
             in itertools.combinations(pieces, 2)
-            if root != other_root and item != other and _on_top(runs, other_runs)]
+            if root != other_root and item != other and on_top(runs, other_runs)]
 
 
-def _runs(line):
+def runs(line):
     """The straight horizontal and vertical runs of a drawn line:
     (axis, level, low, high). Axis 0 is horizontal."""
     found = []
@@ -79,7 +79,7 @@ def _runs(line):
     return found
 
 
-def _on_top(runs, other_runs):
+def on_top(runs, other_runs):
     """True when two lines share a stretch: the same direction, about the same
     level, and a common length. A long pair of parallel runs reads as one line
     from further apart."""

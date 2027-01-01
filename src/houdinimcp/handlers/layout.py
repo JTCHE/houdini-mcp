@@ -51,6 +51,7 @@ def layout(parent=None, nodes=None, rewire=None):
         notes.append((note, near, note.position() - near.position()))
     for node, place in places.items():
         node.setPosition(place)
+    lanes += routing.split_levels(wires, lanes)
     rewired = routing.route(wires, lanes, rewire)
     moved = moved_since(before)
     if moved:

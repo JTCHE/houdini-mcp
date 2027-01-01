@@ -10,6 +10,7 @@ class Lane:
     def __init__(self, source, output, anchor, beside):
         self.source, self.output, self.anchor = source, output, anchor
         self.place = 0 if beside else None
+        self.under = False     # only one dot, just under the source
         self.readers = []      # [(reader, input index)], from top to bottom
 
 
