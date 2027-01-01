@@ -9,25 +9,26 @@ reader, and a side chain ends just above the node that it feeds.
 WEIGHT = 1 << 20
 
 
-def rows(blocks, wires, heights):
+def rows(blocks, wires, heights, loose=frozenset()):
     """{block: row} for one connected graph without loops. `wires` is a list of
-    (source, reader)."""
-    first = _earliest(blocks, wires, heights)
+    (source, reader), and those in `loose` leave one more row free."""
+    lengths = {wire: heights[wire[0]] + (wire in loose) for wire in wires}
+    first = _earliest(blocks, lengths)
     weights = {}
     for source, reader in wires:
         weights[source, reader] = weights.get((source, reader), 0) + WEIGHT - first[source]
     row = dict(first)
-    parent = _tight_tree(blocks, weights, heights, row)
-    while _improve(blocks, weights, heights, row, parent):
+    parent = _tight_tree(blocks, weights, lengths, row)
+    while _improve(blocks, weights, lengths, row, parent):
         pass
     top = min(row.values())
     return {block: row[block] - top for block in blocks}
 
 
-def _earliest(blocks, wires, heights):
+def _earliest(blocks, lengths):
     """The longest path from a source to each block."""
     inputs = {block: [] for block in blocks}
-    for source, reader in wires:
+    for source, reader in lengths:
         inputs[reader].append(source)
     row = {}
     for start in blocks:
@@ -38,22 +39,22 @@ def _earliest(blocks, wires, heights):
                 todo.append(missing[0])
                 continue
             block = todo.pop()
-            row[block] = max((row[one] + heights[one] for one in inputs[block]), default=0)
+            row[block] = max((row[one] + lengths[one, block] for one in inputs[block]), default=0)
     return row
 
 
-def _slack(wire, heights, row):
-    return row[wire[1]] - row[wire[0]] - heights[wire[0]]
+def _slack(wire, lengths, row):
+    return row[wire[1]] - row[wire[0]] - lengths[wire]
 
 
-def _tight_tree(blocks, weights, heights, row):
+def _tight_tree(blocks, weights, lengths, row):
     """{block: the wire that joins it to the tree} over wires with no slack. It
     moves the part that is done until a next wire fits."""
     parent = {blocks[0]: None}
     while len(parent) < len(blocks):
         crossing = [wire for wire in weights if (wire[0] in parent) != (wire[1] in parent)]
-        wire = min(crossing, key=lambda one: _slack(one, heights, row))
-        slack = _slack(wire, heights, row)
+        wire = min(crossing, key=lambda one: _slack(one, lengths, row))
+        slack = _slack(wire, lengths, row)
         source_inside = wire[0] in parent
         for block in parent:
             row[block] += slack if source_inside else -slack
@@ -61,7 +62,7 @@ def _tight_tree(blocks, weights, heights, row):
     return parent
 
 
-def _improve(blocks, weights, heights, row, parent):
+def _improve(blocks, weights, lengths, row, parent):
     """Exchange one wire of the tree for a better one. False at the optimum."""
     branches = {block: [] for block in blocks}
     for block, wire in parent.items():
@@ -91,8 +92,8 @@ def _improve(blocks, weights, heights, row, parent):
     inside = set(subtree)
     crossing = [wire for wire in weights if (wire[0] in inside) != (wire[1] in inside)
                 and (wire[0] in inside) == down]
-    wire = min(crossing, key=lambda one: _slack(one, heights, row))
-    slack = _slack(wire, heights, row)
+    wire = min(crossing, key=lambda one: _slack(one, lengths, row))
+    slack = _slack(wire, lengths, row)
     for one in inside:
         row[one] += slack if down else -slack
     # Hang the subtree on the new wire: turn round the path from there to its root.

@@ -2,19 +2,16 @@
 one straight line. A branch that joins it stands to its right, or to its left when
 fewer wires cross there, and a branch is laid out by the same rule."""
 
-# A branch goes left only when that removes more crossings than this.
-LEFT_FEEDER = 1.5
-LEFT_END = 0.5
-# The work of one search: pairs of wire pieces to compare, and layouts to try.
-PAIRS = 12_000_000
-TRIES = 250
+TRIES = 250     # the most layouts that one search counts
 
 
-def columns(blocks, wires, main_input, results, row, heights, widths, drawn):
+def columns(blocks, wires, main_input, results, row, heights, widths, drawn, allowed, start):
     """{block: column} for one connected graph. `wires` is a list of (source,
     reader) in the order of the inputs. `main_input` gives the source that a block stands
     under, if it is in this graph. `results` are the blocks that hold an Output node.
-    `drawn` gives (crossings, width of the wires, pairs compared) for {block: column}."""
+    `drawn` gives (crossings, width of the wires, work) for {block: column}. The search
+    stops after the work `allowed`. It starts from `start`, the order that another search
+    returned, or None. Returns (the columns, the crossings, the work, the order)."""
     readers = {block: [] for block in blocks}
     for source, reader in wires:
         readers[source].append(reader)
@@ -51,6 +48,11 @@ def columns(blocks, wires, main_input, results, row, heights, widths, drawn):
     for number in order:
         order += branches[number]
     left = set()
+    if start:
+        left.update(start[0])
+        for number, siblings in start[1].items():
+            if set(siblings) == set(branches[number]):
+                branches[number] = list(siblings)
 
     def placed():
         place = _places(order, branches, left, taken)
@@ -58,19 +60,24 @@ def columns(blocks, wires, main_input, results, row, heights, widths, drawn):
 
     def cost(column):
         crossed, width, pairs = drawn(column)
-        aside = sum(LEFT_FEEDER if readers[chains[number][-1]] else LEFT_END for number in left)
-        return (crossed + aside, crossed, round(width, 3)), pairs
+        return (crossed, len(left), round(width, 3)), pairs
 
     best = placed()
-    lowest, pairs = cost(best)
-    tries = min(TRIES, PAIRS // max(pairs, 1))
-    better = True
-    while better and lowest[1]:
+    lowest, work = cost(best)
+    tries = min(TRIES, allowed // max(work, 1))
+    spent, better = work, True
+
+    def result():
+        kept = {number: tuple(siblings) for number, siblings in branches.items()}
+        return best, lowest[0], spent, (frozenset(left), kept)
+
+    while better and lowest[0]:
         better = False
         for change in _changes(order, branches, left):
-            if not tries or not lowest[1]:
-                return best
+            if not tries or not lowest[0]:
+                return result()
             tries -= 1
+            spent += work
             undo = change()
             column = placed()
             now = cost(column)[0]
@@ -78,7 +85,7 @@ def columns(blocks, wires, main_input, results, row, heights, widths, drawn):
                 best, lowest, better = column, now, True
             else:
                 undo()
-    return best
+    return result()
 
 
 def _changes(order, branches, left):

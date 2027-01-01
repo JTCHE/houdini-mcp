@@ -4,7 +4,6 @@ import itertools
 import hou
 
 from . import drawing, graph, layout, wire_dots
-from .drawing import SLOT_X
 
 
 def problems(network, children, mine):
@@ -13,6 +12,7 @@ def problems(network, children, mine):
     faults = []
     vertical = drawing.vertical(network)
     shapes = {node: drawing.shape(node) for node in children}
+    names = {node: drawing.box(node) for node in children}
     for source, output, reader, index, dots in graph.wires(children):
         # A wire of other nodes still counts when one of `mine` is in its way.
         ends = reader in mine or source in mine
@@ -26,10 +26,10 @@ def problems(network, children, mine):
                           + ("" if drawing.rounded(network) else
                              f"a dot left of the column under {source.name()}, and on ")
                           + f"a dot left of the column just above {reader.name()}")
-        if ends and vertical and abs(reader.position()[0] - column) < SLOT_X / 2 and \
-                any(dot.position()[0] > drawing.shape(source)[2] for dot in dots):
-            faults.append(f"the dots of {wire} lie right of the column, on the node names: put "
-                          f"the dot lane left of it")
+        named = next((node for dot in dots for node in children if ends and
+                      drawing.overlap(drawing.shape(dot), names[node])), None)
+        if named is not None:
+            faults.append(f"a dot of {wire} lies on the name of {named.name()}: move it aside")
         line = drawing.wire_line(
             [drawing.out_point(source, output)] + [dot.position() for dot in reversed(dots)] +
             [drawing.in_point(reader, index)], network)

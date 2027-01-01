@@ -5,23 +5,36 @@ import math
 import re
 
 from . import columns as column_rules
-from . import crossings
+from . import lanes as lane_rules
 from . import rows as row_rules
+
+# The most work for one network (see lanes.plan).
+SEARCH = 12_000_000
+FREE_ROWS = 6_000_000
 
 
 def cells(items, wires, frame_of, results, vertical):
     """{item: (row, column)}. `wires` is a list of (source, output, reader, input
     index). `frame_of` gives the network box of an item or of a box: a box is one block, and no other item
     comes inside it. `results` are the Output nodes."""
-    members = {None: []}
+    # The search reads each item very often, and a number is much faster than a hou object.
+    number, members = {None: None}, {None: []}
     for item in sorted(items, key=_natural):
         member, frame = item, frame_of(item)
-        while member not in members.setdefault(frame, []):
-            members[frame].append(member)
+        while True:
+            one = number.setdefault(member, len(number))
+            inside = members.setdefault(number.setdefault(frame, len(number)), [])
+            if one in inside:
+                break
+            inside.append(one)
             if frame is None:
                 break
             member, frame = frame, frame_of(frame)
-    return _arranged(None, members, wires, results, vertical)
+    found = _arranged(None, members,
+                      [(number[source], output, number[reader], index)
+                       for source, output, reader, index in wires],
+                      [number[item] for item in results], vertical)
+    return {item: found[number[item]] for item in items}
 
 
 def _natural(item):
@@ -60,22 +73,25 @@ def _arranged(frame, members, wires, results, vertical):
         if len(group) == 1 and not joined_to(group[0], joined) and group[0] not in members:
             continue
         inside = [wire for wire in joined if wire[0] in group]
-        row = row_rules.rows(group, inside, heights)
-        mine = [wire for wire in wires if block_of.get(wire[0]) in row
-                and block_of.get(wire[2]) in row]
+        standing = set(group)
+        mine = [wire for wire in wires if block_of.get(wire[0]) in standing
+                and block_of.get(wire[2]) in standing]
 
-        def spread(column):
+        def spread(row, column):
             first = min(column.values())
             return {item: (row[block] + inner_row, column[block] - first + inner_column)
                     for block in group for item, (inner_row, inner_column) in inner[block].items()}
 
-        def drawn(column):
-            pieces = crossings.segments(spread(column), mine, vertical)
-            return (crossings.count(pieces), float(abs(pieces[:, 2] - pieces[:, 0]).sum()),
-                    len(pieces) ** 2)
+        def placed(loose, allowed, start):
+            row = row_rules.rows(group, inside, heights, loose)
+            column, crossed, work, order = column_rules.columns(
+                group, inside, main, ends, row, heights, widths,
+                lambda column: lane_rules.plan(spread(row, column), mine, vertical)[1:],
+                allowed, start)
+            return crossed, work, order, (row, column)
 
-        column = column_rules.columns(group, inside, main, ends, row, heights, widths, drawn)
-        for item, (item_row, item_column) in spread(column).items():
+        row, column = _with_free_rows(placed, dict.fromkeys(inside), len(mine) / len(wires))
+        for item, (item_row, item_column) in spread(row, column).items():
             found[item] = (item_row, right + item_column)
         # An empty column between two graphs.
         right = 2 + max(column for _, column in found.values())
@@ -84,6 +100,29 @@ def _arranged(frame, members, wires, results, vertical):
     for number, item in enumerate(loose):
         found[item] = (number // across, right + number % across)
     return found
+
+
+def _with_free_rows(placed, wires, part):
+    """The best (rows, columns). A wire gets one more free row when that lets others pass
+    without a crossing. `placed` gives (crossings, work, order, (rows, columns)) for the
+    wires that have a free row, the work allowed and the order to start from. `part` is
+    the part of the work of the network that this graph can use."""
+    loose, allowed = frozenset(), FREE_ROWS * part
+    crossed, _, order, best = placed(loose, SEARCH * part, None)
+    work, share, better = 0, allowed // (2 * len(wires) + 1), True
+    while better and crossed:
+        better = False
+        for wire in wires:
+            if work > allowed or not crossed:
+                break
+            if wire in loose:
+                continue
+            now, spent, other_order, other = placed(loose | {wire}, share, order)
+            work += spent
+            if now < crossed:
+                crossed, order, best, better = now, other_order, other, True
+                loose |= {wire}
+    return best
 
 
 def joined_to(block, wires):

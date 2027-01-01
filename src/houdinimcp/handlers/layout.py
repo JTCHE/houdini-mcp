@@ -5,11 +5,13 @@ The graph alone decides the result, so each network has one layout, and a second
 changes nothing. An artist reads it like this:
 
 1. The chain that ends in the main result is one straight line.
-2. A node sits below its inputs, in the column of its main input, the first one.
+2. A node sits below its inputs, in the column of its main input, the first one. A row
+   stays free when a wire can pass there without a crossing.
 3. A branch stands to the right of the chain that it joins, one row above its reader. It
    stands to the left when fewer wires cross there.
 4. A source that is read further down stands further out: the wires nest.
-5. A long wire goes straight down in its own lane, and a dot turns it into its reader. A
+5. A long wire goes straight down in its own lane, on the side where it crosses the fewest
+   wires, and a dot turns it into its reader. A
    rounded wire gets no dot under its source, because the editor itself turns it there. It
    gets one only when the curve would pass behind a node.
 6. A network box is one block, and no other node comes inside it.
@@ -91,7 +93,7 @@ def _plan(network, nodes):
         lambda item: item.parentNetworkBox(),
         [node for node in nodes if isinstance(node, hou.Node)
          and node.type().name().split("::")[0] in RESULTS], drawing.vertical(network))
-    lanes = lane_rules.lanes(cells, [wire[:4] for wire in wires])
+    lanes = lane_rules.lanes(cells, [wire[:4] for wire in wires], drawing.vertical(network))
     frames = [[by_path[item.path()] for item in frame.items() if item.path() in by_path]
               for frame in network.networkBoxes()]
     places = spacing.positions(cells, lanes, [frame for frame in frames if frame],

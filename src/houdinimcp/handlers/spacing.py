@@ -8,32 +8,44 @@ from .wire_dots import HANG_GAP, LANE_STEP
 
 TEXT_GAP = 0.5        # free space right of a name, and under a comment
 FRAME_SIDE = 0.6      # room for the border of a network box
-LINE_LANE = 0.4       # from the nodes of a line down to its first lane, in a network that
-                      # reads from left to right
+LINE_LANE = 0.4       # from the nodes of a line to its first lane, in a network that reads
+                      # from left to right
 LINE_LANE_STEP = 0.25
 FRAME_TOP = 1.1       # room for its border and its title
 
 
 def positions(cells, lanes, frames, vertical):
     """{item: (horizontal, vertical)} from the top left corner. `frames` is a list of the
-    sets of items that stand in one network box."""
+    sets of items that stand in one network box. Each of `lanes` gets its distance from its
+    column."""
     edges = [_edges(frame, cells) for frame in frames]
-    if not vertical:
-        return _from_left_to_right(cells, edges, lanes)
     extents = {item: _extent(item) for item in cells}
+    _set_away(cells, extents, lanes, vertical)
+    if not vertical:
+        return _from_left_to_right(cells, extents, edges, lanes)
     lowest = _rows(cells, extents, edges)
     left = _columns(cells, extents, edges, lanes)
     return {item: (left[column], lowest[row]) for item, (row, column) in cells.items()}
 
 
-def lane_offset(lane):
-    """How far left of its column a lane stands."""
-    return HANG_GAP + LANE_STEP * lane.place
-
-
-def line_offset(lane):
-    """How far under its line a lane stands, in a network that reads from left to right."""
-    return LINE_LANE + LINE_LANE_STEP * lane.place
+def _set_away(cells, extents, lanes, vertical):
+    """The distance of each lane from its column: past all that the editor draws for the
+    items that the lanes on that side pass."""
+    sides = {}
+    for lane in lanes:
+        if lane.side:
+            sides.setdefault((cells[lane.anchor][1], lane.side), []).append(lane)
+    for (column, side), group in sides.items():
+        passed = {row for lane in group for row in range(*lane_rules.rows(lane, cells))}
+        # Left, down, right or up of the items.
+        edge = (1 + side) if vertical else (2 - side)
+        reach = max(extents[item][edge] for item, cell in cells.items()
+                    if cell[1] == column and cell[0] in passed | {1 + max(passed)})
+        gap, step = (LINE_LANE, LINE_LANE_STEP) if not vertical else \
+            (HANG_GAP if side < 0 else TEXT_GAP, LANE_STEP)
+        for lane in group:
+            away = reach + gap + step * lane.place
+            lane.away = side * away if vertical else -side * away
 
 
 def _extent(item):
@@ -76,9 +88,9 @@ def _columns(cells, extents, edges, lanes):
         # A lane takes room in the rows that it passes.
         column = cells[lane.anchor][1]
         for row in range(*lane_rules.rows(lane, cells)):
-            shown.setdefault(row, {}).setdefault(column, 0.0)
-        if lane.place is not None:
-            room[column] = max(room.get(column, 0.0), lane_offset(lane))
+            texts = shown.setdefault(row, {})
+            texts[column] = max(texts.get(column, 0.0), lane.away)
+        room[column] = max(room.get(column, 0.0), -lane.away)
     found = {0: 0.0}
     for column in range(1, 1 + max(column for _, column in cells.values())):
         place = found[column - 1] + COLUMN_STEP
@@ -112,26 +124,25 @@ def _snapped(distance):
     return math.ceil(distance * 10 - 0.01) / 10
 
 
-def _from_left_to_right(cells, edges, lanes):
+def _from_left_to_right(cells, extents, edges, lanes):
     """A VOP or a Copernicus network: the same cells, turned. The nodes differ in height."""
-    extents = {item: _extent(item) for item in cells}
     last_row = max(row for row, _ in cells.values())
     last_column = max(column for _, column in cells.values())
-    width, height, room = [0.0] * (last_row + 1), [0.0] * (last_column + 1), {}
+    width = [0.0] * (last_row + 1)
+    down, up = [0.0] * (last_column + 1), [0.0] * (last_column + 1)
     for item, (row, column) in cells.items():
-        left, down, right, up = extents[item]
-        width[row] = max(width[row], left + right)
-        height[column] = max(height[column], down + up)
+        width[row] = max(width[row], extents[item][0] + extents[item][2])
+        down[column] = max(down[column], extents[item][1])
+        up[column] = max(up[column], extents[item][3])
     for lane in lanes:
-        if lane.place is not None:
-            line = cells[lane.anchor][1]
-            room[line] = max(room.get(line, 0.0), line_offset(lane))
-    across, top = [0.0], [0.0]
+        line = cells[lane.anchor][1]
+        down[line], up[line] = max(down[line], -lane.away), max(up[line], lane.away)
+    across, height = [0.0], [0.0]
     for row in range(last_row):
         across.append(across[row] + max(COLUMN_STEP, width[row] + 2 * TEXT_GAP)
                       + FRAME_SIDE * _borders(edges, row + 1, 0))
     for column in range(last_column):
-        top.append(top[column] - height[column] - TEXT_GAP - room.get(column, 0.0)
-                   - FRAME_TOP * _borders(edges, column + 1, 2))
-    return {item: (across[row] + extents[item][0], top[column] - extents[item][3])
+        height.append(height[column] - down[column] - up[column + 1] - TEXT_GAP
+                      - FRAME_TOP * _borders(edges, column + 1, 2))
+    return {item: (across[row] + extents[item][0], height[column])
             for item, (row, column) in cells.items()}
