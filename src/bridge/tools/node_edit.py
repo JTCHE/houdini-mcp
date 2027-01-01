@@ -73,10 +73,9 @@ def tool(mode: str = "create",
     """Change the nodes in a network. One item, or a list in one undo group.
 
     Use it to build a network. Then use parm_set for the values, and connect
-    for the wires. Keep the default names that Houdini gives: leave `name`
-    out, except for the one Output SOP of a network (OUT_<NAME>). A create
-    that breaks a house rule (an Expression SOP, a second Output SOP, a long
-    wrangle) gives `house_rule` in its result.
+    for the wires. Without `name` a node keeps the name that Houdini gives. A
+    create that breaks a house rule of the user gives `house_rule` in its
+    result.
 
     Do not compute positions: create with input_path, insert and place_chain
     place the nodes the way the user lays out a graph, move a node of the user

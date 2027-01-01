@@ -13,6 +13,7 @@ from contextlib import contextmanager
 import hou
 
 from . import parameters
+from ..rules import house
 
 # The parameter that names the file a node writes. The first one a node has
 # says which kind of cache node it is.
@@ -21,15 +22,16 @@ OUTPUT_PARMS = ("sopoutput", "file", "filename", "picture", "dopoutput",
 WRITE_BUTTONS = ("execute", "render", "save")
 
 
-# The user keeps Load from Disk on. A File Cache that must pass its input
-# through is bypassed: a bypassed node shows in the network, a toggle does not.
+# The check cache-simulations keeps Load from Disk on. A File Cache that must
+# pass its input through is bypassed: a bypassed node shows in the network, a toggle does not.
 LOAD_FROM_DISK = "loadfromdisk"
 UNTICK_RULE = "Do not untick Load from Disk. Bypass the File Cache node instead."
 
 
 def unticks_load_from_disk(parm, value):
     """True when writing `value` to `parm` turns Load from Disk off on a File Cache."""
-    return parm.name() == LOAD_FROM_DISK and _is_file_cache(parm.node()) \
+    return house.on("cache-simulations") and parm.name() == LOAD_FROM_DISK \
+        and _is_file_cache(parm.node()) \
         and str(value).strip().lower() in ("0", "false", "off", "")
 
 
@@ -37,6 +39,8 @@ def live_cache_problem(node):
     """The house rule fault of a File Cache that cooks its input live while its
     files are on disk, or None. A new File Cache has Load from Disk off until
     its first write, and a bypassed one reads nothing: neither is a fault."""
+    if not house.on("cache-simulations"):
+        return None
     toggle = node.parm(LOAD_FROM_DISK)
     if toggle is None or not _is_file_cache(node) or toggle.eval() or node.isBypassed():
         return None

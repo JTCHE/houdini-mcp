@@ -28,7 +28,7 @@ def module_of(command: str):
 
 
 def dispatch(command: str, params: dict, label: str = None):
-    """Run one tool under the rules of the user (see rules/). A call that breaks
+    """Run one tool under the rules (see rules/). A call that breaks
     one changes nothing: what it did before the refusal is undone."""
     problem = (live_simulation.tool_problem(command, params)
                or render_source.tool_problem(command, params))

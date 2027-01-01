@@ -6,6 +6,7 @@ import hou
 
 from . import layout, match
 from .parameters import inert, matches
+from ..rules import house
 
 
 def create_node(node_type, parent_path="/obj", name=None, position=None, parameters=None,
@@ -58,6 +59,8 @@ def create_node(node_type, parent_path="/obj", name=None, position=None, paramet
 
 def house_rule(node):
     """The convention of the user that a new node breaks, or None."""
+    if not house.on("clean-networks"):
+        return None
     kind = node.type().name()
     if kind in ("attribexpression", "groupexpression"):
         return ("An Expression SOP hides its logic behind a preset menu and fields. Use an "

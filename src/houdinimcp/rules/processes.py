@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 
-from . import overrides
+from . import house, overrides
 
 REASON = "HYTHON_REASON"
 # A program in command position: first, after a separator, or in quotes there.
@@ -18,6 +18,8 @@ PROGRAM = re.compile(
 
 def problem(command, reason=None):
     """Why a script must not start `command`, or None."""
+    if not house.on("no-bypass"):
+        return None
     text = command if isinstance(command, (str, bytes)) else (
         subprocess.list2cmdline([os.fspath(part) for part in command])
         if isinstance(command, (list, tuple)) else os.fspath(command))
@@ -29,8 +31,8 @@ def problem(command, reason=None):
         overrides.write(command=text[:500], reason=reason)
         return None
     return (f"The script starts {found.group(1)}, which goes around the rules. Use session "
-            f"action 'start' for another scene, render with background=true for a render, or "
-            f"simmer for a cache. If none can do it, start it with subprocess and "
+            f"action 'start' for another scene, render with background=true for a render, and "
+            f"cook mode 'cache_write' for a cache. If none can do it, start it with subprocess and "
             f"{REASON}='<why>' in env: the reason is logged, and you tell the user.")
 
 

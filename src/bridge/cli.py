@@ -3,6 +3,8 @@ from contextlib import asynccontextmanager
 
 from mcp.server.mcpserver import MCPServer
 
+from houdinimcp.rules import house
+
 from . import connection, tools
 from .tasks import Tasks
 
@@ -71,7 +73,7 @@ cause most wrong results.
    function or a `hou` call with the `docs` tool or in the live session. Do not
    answer from memory about the Houdini API.
 
-Rules of the house
+How to work in the scene of a user
 
 - Do not lay out the user's network, and never call `layoutChildren` in
   execute. node_edit and connect place each node you make under its inputs;
@@ -79,33 +81,14 @@ Rules of the house
   write that makes, moves or wires nodes, execute included, puts the layout
   faults it caused first in its result as `layout_problems`. Fix them before
   the next step.
-- The VEX you write stays in the scene, and the user reads it and tunes it by
-  hand. Write it for that reader.
-  - Name things with plain words in camelCase: `outwardSpeed`, `distanceToShell`.
-    Never one letter, and never a niche term where two plain words say it.
-  - Keep the values between steps as attributes (`f@distanceToSkin`,
-    `v@outwardDirection`), so the user can see them in the spreadsheet. Use a
-    local variable only when the user asks for one.
-  - One clear condition, or an if/else. Never two mirrored `if` lines. One
-    comment above each block that says what the block is for.
-  - In a Gas Field Wrangle, an `@` binding that is not in "Fields to Write to"
-    (`exportlist`) is read-only, and the snippet fails at the first cook with
-    "Read-only expression on left side of assignment". When your snippet writes
-    a temporary field, put its name in `exportlist`, or set `exportlist` to `*`.
-- Build with the nodes that Houdini has. A network of more nodes is right; a
-  network that hides its logic in code is not. Write VEX only when it is
-  simpler, in about ten lines or less. For a one-line change use an Attribute
-  Wrangle, not an Attribute Expression or a Group Expression SOP.
-- Keep the default node names (box1, attribwrangle3). In batch, give a step
-  an `id` and write "$id" for its path. Only the Output SOP gets a name.
-- Each SOP network ends in exactly one Output SOP, named OUT_<NAME>: merge the
-  results into it. A result that another network reads is a Null named
-  OUT_<NAME>.
-- Never write a node comment. A note goes in a sticky note next to the nodes
-  (node_edit mode "note"). A network box comment is a title of one to three
-  words, such as "SIM MESH". Never put a box inside a box.
+- In a Gas Field Wrangle, an `@` binding that is not in "Fields to Write to"
+  (`exportlist`) is read-only, and the snippet fails at the first cook with
+  "Read-only expression on left side of assignment". When your snippet writes
+  a temporary field, put its name in `exportlist`, or set `exportlist` to `*`.
+- In batch, give a step an `id` and write "$id" for its path.
 - Do not save the user's .hip file unless you are asked to.
-- Never untick Load from Disk on a File Cache; bypass the node.
+- A cache on disk is not written over, unless the user asks for it.
+
 """
 
 
@@ -116,7 +99,7 @@ async def lifespan(server):
 
 
 def build() -> MCPServer:
-    return MCPServer("HoudiniMCP", instructions=INSTRUCTIONS, lifespan=lifespan,
+    return MCPServer("HoudiniMCP", instructions=INSTRUCTIONS + house.for_the_agent(), lifespan=lifespan,
                      tools=tools.build(), extensions=[Tasks()])
 
 

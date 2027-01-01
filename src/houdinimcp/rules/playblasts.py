@@ -13,7 +13,7 @@ import hou
 
 from .. import protocol
 from ..handlers import cache
-from . import cache_version, overrides
+from . import cache_version, house, overrides
 
 # key of a cache version -> what was written in this session with no movie yet
 _due = {}
@@ -31,6 +31,8 @@ def _key(node):
 
 def wrote(node, frame_range=(), background=False):
     """Keep the cache that `node` wrote just now."""
+    if not house.on("playblast-caches"):
+        return
     frames = cache_version.frames_of(node, frame_range)
     first = cache._output_parm(node).evalAtFrame(frames[0])
     # Nothing moves in a cache of one frame.
@@ -97,6 +99,8 @@ def _drop_drawn():
 
 
 def _request(keys):
+    if not house.on("playblast-caches"):
+        return None
     _drop_drawn()
     entries = [_due[key] for key in dict.fromkeys(keys) if key in _due]
     if not entries:

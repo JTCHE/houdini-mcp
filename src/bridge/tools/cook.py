@@ -23,8 +23,10 @@ PARAMS = {
     "num_steps": "How many frames sim_step steps the DOP network.",
     "parameters": 'Values to write before the cook, as {"/obj/geo1/pyro": {"divsize": 0.05}}. '
                   "The result says which writes changed nothing.",
-    "override_reason": "cache_write: why this cache needs no playblast (a collider, a small "
-                       "helper). It is logged, and the user reads it.",
+    "override_reason": "cache_write, with the house rule playblast-caches: why this cache needs "
+                       "no playblast. It is logged, and the user reads it.",
+    "overwrite": "cache_write: replace the files that are on disk. Only when the user asked "
+                 "for it: the old cache is gone.",
     "force": "Cook even when Houdini thinks the node is up to date.",
 }
 
@@ -33,7 +35,8 @@ def tool(paths: Union[str, List[str]], mode: str = "cook",
          frame_range: List[float] = None,
          frames: Union[float, List[float], Dict[str, float]] = None,
          num_steps: int = 1, parameters: Dict[str, Dict[str, Any]] = None,
-         force: bool = True, override_reason: str = None) -> str:
+         force: bool = True, override_reason: str = None,
+         overwrite: bool = False) -> str:
     """Force work to happen, and report what the work said and what it cost.
 
     Use it to run a test: write a few parameters, cook a range of frames, and
@@ -51,9 +54,11 @@ def tool(paths: Union[str, List[str]], mode: str = "cook",
                         [start, end], for this write only; without it the
                         node writes its own range. The result counts the frames
                         that are on disk, and a missing one is an error.
-                        `playblast` in the result names the capture call that
-                        draws this version through the shot camera: make it,
-                        or give `override_reason`.
+                        A write over frames that are on disk is refused: set
+                        the next version, or give overwrite=true when the
+                        user wants them replaced. When `playblast` is in the
+                        result, the user has a rule that asks for the capture
+                        call it names: make it, or give `override_reason`.
         "cache_clear" — remove the cached files of the node.
         "sim_step"    — step a DOP network num_steps frames.
         "sim_reset"   — clear the cache of a simulation, so that the next cook
@@ -94,5 +99,6 @@ def tool(paths: Union[str, List[str]], mode: str = "cook",
                               "force": force,
                               # Only when set: an older plugin does not know it.
                               **({"override_reason": override_reason}
-                                 if override_reason else {})},
+                                 if override_reason else {}),
+                              "overwrite": overwrite or None},
                      timeout=COOK_SECONDS)

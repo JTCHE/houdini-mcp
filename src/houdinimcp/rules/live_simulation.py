@@ -6,7 +6,7 @@ test of the source and of the price of a frame needs them.
 import hou
 
 from ..handlers import dops, timing
-from . import cache_version
+from . import cache_version, house
 
 FREE_FRAMES = 24
 
@@ -20,6 +20,8 @@ _solver_types = {}
 
 def problem(node, frame):
     """Why `node` must not cook at `frame`, or None."""
+    if not house.on("cache-simulations"):
+        return None
     # Most calls end here, with no walk of the network.
     if frame - hou.playbar.frameRange()[0] < FREE_FRAMES and frame >= hou.playbar.frameRange()[0]:
         return None
@@ -33,7 +35,7 @@ def problem(node, frame):
     return (f"{solver.path()} is a simulation with no File Cache {place}, and "
             f"frame {frame:g} is {frame - start:g} frames after its start. "
             f"A live cook is free for {FREE_FRAMES} frames. For more, put a File Cache after "
-            f"the solver, write it (cook mode 'cache_write', or simmer), and read that.")
+            f"the solver, write it (cook mode 'cache_write'), and read that.")
 
 
 def live_solver(node):

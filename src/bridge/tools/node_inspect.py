@@ -94,10 +94,11 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
                             that gives a wrong result with no error.
         "layout"          — for a network: each node that sits above its input,
                             each pair of nodes where one name covers the
-                            other, wires behind nodes, and the house rules:
-                            node comments, box titles that are sentences or
-                            cut off, a box in a box, a node in a box it is not
-                            part of, a Null OUT_ display node with no Output.
+                            other, wires behind nodes, a box title that is cut
+                            off, a node in a box it is not part of. With the
+                            house rule clean-networks also: node comments, box
+                            titles that are sentences, a box in a box, a Null
+                            OUT_ display node with no Output.
                             Fit: a node off the column of its neighbours or
                             beside the column of its chain, a node in a box
                             that no node it is wired to is in, a wire that

@@ -42,8 +42,8 @@ def tool(source: str = None, mode: str = "python", language: str = "hscript",
          name: str = None, file: str = None, globals: Dict[str, Any] = None,
          args: List[str] = None, timeout: float = 30.0, background: bool = False,
          job: str = None, wait: float = 0.0) -> str:
-    """Run code in Houdini, with the full `hou` module, under the rules of the user:
-    a refused call says what to do instead.
+    """Run code in Houdini, with the full `hou` module. A call that breaks a rule
+    is refused, and says what to do instead.
 
     Use it for what no other tool covers, and to confirm an API in the live
     session, for example `print(dir(hou.Node))`. The code runs with the rights

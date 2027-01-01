@@ -6,6 +6,7 @@ import hou
 
 from . import nodes as node_handler
 from . import parameters
+from ..rules import house
 
 
 def create_wrangle(parent_path, wrangle_type="attribwrangle", name=None, code="",
@@ -36,6 +37,8 @@ def size_note(code):
     """The house rule for VEX that a person reads: built-in nodes first, and a
     wrangle only when it is about ten lines or less. None when the code keeps
     to it."""
+    if not house.on("clean-networks"):
+        return None
     # The counter of a loop is i or j, as everywhere.
     code = re.sub(r"\bfor\s*\(\s*int\s+[ij]\b", "for (int index", code)
     short = sorted(set(re.findall(r"\b(?:float|int|vector|vector2|vector4|string|matrix|"

@@ -12,7 +12,7 @@ import hou
 
 from .. import protocol, watchdog
 from . import cache, parameters
-from ..rules import guard, processes
+from ..rules import guard, house, processes
 
 LIMIT = 20_000
 # HScript commands that crash a Houdini with a window. gpumem reads the memory
@@ -317,7 +317,7 @@ def execute_code(code, allow_dangerous=True, file=None, globals=None, args=None,
     for problem in writes.live_caches():
         guard.note(problem)
     house_rules = []
-    if writes.commented:
+    if writes.commented and house.on("clean-networks"):
         house_rules.append(f"The script wrote node comments on "
                            f"{', '.join(writes.commented[:5])}. The user removes them by "
                            f"hand. Put notes in a sticky note (node_edit mode 'note') "

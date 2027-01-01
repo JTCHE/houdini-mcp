@@ -4,7 +4,7 @@ import hou
 from . import as_list, unknown_mode
 from ..handlers import cache, dops, lop, timing
 from ..handlers.geometry import failure
-from ..rules import playblasts
+from ..rules import cache_version, playblasts
 
 MUTATES = True
 
@@ -12,10 +12,14 @@ MODES = ("cook", "cache_write", "cache_clear", "sim_step", "sim_reset", "recook"
 
 
 def run(paths, mode="cook", frame_range=None, frames=None, num_steps=1,
-        parameters=None, force=True, override_reason=None):
+        parameters=None, force=True, override_reason=None,
+        overwrite=False):
     if override_reason and mode != "cache_write":
         raise ValueError(f"mode '{mode}' does not read override_reason. 'cache_write' does.")
-    result = _run(paths, mode, frame_range, frames, num_steps, parameters, force)
+    if overwrite and mode != "cache_write":
+        raise ValueError(f"mode '{mode}' does not read overwrite. 'cache_write' does.")
+    with cache_version.overwriting(overwrite):
+        result = _run(paths, mode, frame_range, frames, num_steps, parameters, force)
     # A file cache that another process wrote again reads as the old file
     # until its layer reloads. The cook writes it again, so reload after.
     if any(isinstance(node, hou.LopNode) for node in map(hou.node, as_list(paths))):

@@ -40,6 +40,7 @@ import math
 import hou
 
 from . import cache, fit
+from ..rules import house
 
 COLUMN_STEP = 3.6   # horizontal distance between two nodes in the same row;
                     # wide enough that a node name does not cover its neighbour
@@ -813,6 +814,7 @@ def problems(network, nodes=None, finished=True):
     With `nodes`, only the faults that involve one of them. A network that is
     not `finished` can have ends that feed nothing yet."""
     faults = []
+    styled = house.on("clean-networks")
     children = list(network.children())
     dots = list(network.networkDots())
     mine = set(nodes) if nodes else set(children) | set(dots)
@@ -866,7 +868,7 @@ def problems(network, nodes=None, finished=True):
         if finished and node in mine and node.outputConnectors() and not node.outputConnections() \
                 and not _terminal(node):
             faults.append(f"{node.name()} feeds nothing and is not an OUT_ or Output node")
-        if node in mine and node.comment():
+        if styled and node in mine and node.comment():
             faults.append(f"{node.name()} has a node comment: put the text in a sticky note "
                           f"(node_edit mode note) and clear the comment")
         live = node in mine and cache.live_cache_problem(node)
@@ -874,7 +876,7 @@ def problems(network, nodes=None, finished=True):
             faults.append(live)
     faults += _box_faults(network, children, None if nodes is None else mine)
     faults += fit.problems(network, children, None if nodes is None else mine)
-    if network.childTypeCategory() == hou.sopNodeTypeCategory() and not any(
+    if styled and network.childTypeCategory() == hou.sopNodeTypeCategory() and not any(
             node.type().name() == "output" for node in children):
         shown = next((node for node in children if node in mine and node.isDisplayFlagSet()), None)
         if shown is not None and shown.type().name() == "null" and \
@@ -900,13 +902,13 @@ def _box_faults(network, children, mine=None):
         if frame not in relevant:
             continue
         title = frame.comment()
-        if len(title) > 24 or len(title.split()) > 3:
+        if styled and (len(title) > 24 or len(title.split()) > 3):
             faults.append(f"the box title {title[:40]!r} is a sentence: a title is one to three "
                           f"words, the text goes in a sticky note")
         elif len(title) * CHAR > _size(frame)[0]:
             faults.append(f"the editor cuts off the box title {title!r}: the box is too narrow")
         inner = frame.parentNetworkBox()
-        if inner is not None:
+        if styled and inner is not None:
             faults.append(f"the box {title or frame.name()!r} sits inside the box "
                           f"{inner.comment() or inner.name()!r}: never put a box in a box")
         for other in frames:

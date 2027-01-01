@@ -37,8 +37,8 @@ PARAMS = {
     "follow_reference": "Write the node at the other end of a channel reference. Without it, "
                         "a write through a reference is refused.",
     "allow_live_cache": "value, keyframe, keyframes: write 0 to Load from Disk "
-                        "(loadfromdisk) of a File Cache. Without it that write is refused: "
-                        "bypass the File Cache instead.",
+                        "(loadfromdisk) of a File Cache. With the house rule cache-simulations "
+                        "that write is refused without it: bypass the File Cache instead.",
     "paths": 'snapshot: the nodes to save; "/obj/geo1/*" names every node in a network. '
              "restore: put back only these nodes.",
 }
@@ -75,8 +75,8 @@ def tool(mode: str = "value",
         `follow_reference=true` to write the node at the other end.
     Read `warnings` and `not_applied` in the result before you report success.
 
-    A write of 0 to Load from Disk on a File Cache is refused: to make a
-    File Cache cook its input live, bypass the node (node_edit). Give
+    With the house rule cache-simulations, a write of 0 to Load from Disk on
+    a File Cache is refused: to make a File Cache cook its input live, bypass the node (node_edit). Give
     allow_live_cache=true only when the user asks for it.
 
     mode, and the arguments that each mode reads:

@@ -19,9 +19,8 @@ PARAMS = {
              "networks to list.",
     "count": "undo and redo: how many steps.",
     "discard_changes": "load: drop the changes of the open scene that are not saved.",
-    "override_reason": "save, save_next_version: save although networks that you changed "
-                       "have faults, or say why the caches of this session need no "
-                       "playblast. The reason goes to a log for the user; tell it to "
+    "override_reason": "save, save_next_version: save although a house rule of the user asks "
+                       "for more (clean-networks, playblast-caches), and say why. The reason goes to a log for the user; tell it to "
                        "the user as well.",
 }
 
@@ -41,8 +40,8 @@ def tool(mode: str = "info", path: str = None, count: int = 1,
                  last load or save of this session.
         "save" — save to `path`, or over the open file when `path` is empty.
                  A save over an open file that another process changed is
-                 refused. A save is also refused while a network that you
-                 changed has layout faults or no OUT_ Output node: the
+                 refused. With the house rule clean-networks, a save is also
+                 refused while a network that you changed has faults: the
                  error lists them.
         "save_next_version" — save as the version after the highest one in
                  the folder now (the last number in the file name: v012 ->

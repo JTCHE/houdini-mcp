@@ -12,11 +12,13 @@ PARAMS = {
     "mode": 'One of "status", "workitems", "cook", "dirty", "cancel".',
     "state": 'workitems: keep the items in this state, for example "failed" or "cooked".',
     "dirty_all": "dirty: also remove the outputs of the node on disk.",
+    "overwrite": "cook: let the tasks replace cache files that are on disk. Only when the "
+                 "user asked for it.",
 }
 
 
 def tool(path: str, mode: str = "status", state: str = None,
-         dirty_all: bool = False) -> str:
+         dirty_all: bool = False, overwrite: bool = False) -> str:
     """Cook a TOP network, and read what its work items did.
 
     Use it for a TOP network only. A TOP node does not cook like a SOP: it
@@ -27,7 +29,9 @@ def tool(path: str, mode: str = "status", state: str = None,
         "status"    — the counts for each state, and whether a cook runs now.
         "workitems" — the items. `state` filters, for example "failed".
         "cook"      — start the cook. The call comes back at once; read
-                      "status" after it to follow the work.
+                      "status" after it to follow the work. A task that
+                      would write over a cache on disk is refused without
+                      `overwrite`.
         "dirty"     — mark the node dirty. `dirty_all` also removes the
                       outputs on disk.
         "cancel"    — stop the cook that runs now.
@@ -36,4 +40,5 @@ def tool(path: str, mode: str = "status", state: str = None,
     before you change the network.
     """
     return call_json("pdg", {"path": path, "mode": mode, "state": state,
-                             "dirty_all": dirty_all}, timeout=300.0)
+                             "dirty_all": dirty_all,
+                             "overwrite": overwrite or None}, timeout=300.0)

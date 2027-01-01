@@ -11,7 +11,7 @@ import json
 import hou
 
 from ..handlers import layout
-from . import overrides
+from . import house, overrides
 
 # network path -> its layout faults before the first change since the last save
 _touched = {}
@@ -44,7 +44,7 @@ class because:
 
 def problem(path):
     """Why the scene must not be saved to `path` yet, or None."""
-    found = faults()
+    found = faults() if house.on("clean-networks") else None
     if not found:
         return None
     if _reason:

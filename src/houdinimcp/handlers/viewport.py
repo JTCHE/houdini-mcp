@@ -555,8 +555,8 @@ def _movie(movie_path, pattern, span, fps):
                             [f"{numbers[index]:g}" for index in chosen])
     encoded = movie.encode(files, movie_path, fps)
     return {"movie": encoded, "fps": fps,
-            "for_the_user": f"Link the movie in your reply, the user wants to watch each "
-                            f"version: {encoded}",
+            "for_the_user": f"Link the movie in your reply, so that the user can watch "
+                            f"it: {encoded}",
             "frame_range": [numbers[0], numbers[-1]], "frames": pattern,
             "filepath": sheet, "sheet_frames": [numbers[index] for index in chosen]}
 

@@ -1,13 +1,27 @@
-"""A cache version on disk is never written over."""
+"""A cache on disk is written over only when the user asked for it."""
 import os
+from contextlib import contextmanager
 
 import hou
 
 from ..handlers import cache
+from . import overrides
 
 BUTTONS = cache.WRITE_BUTTONS + ("executebackground",)
 # A picture or a preview is made again freely. A cache is not.
 CACHE_PARMS = ("sopoutput", "file", "dopoutput", "lopoutput")
+
+_overwrite = []
+
+
+@contextmanager
+def overwriting(asked):
+    """with overwriting(True): a cache write in here replaces the files on disk."""
+    _overwrite.append(bool(asked))
+    try:
+        yield
+    finally:
+        _overwrite.pop()
 
 
 def writes_cache(node):
@@ -30,10 +44,15 @@ def problem(node, button, frame_range=()):
             written.append(path)
     if not written:
         return None
+    if _overwrite and _overwrite[-1]:
+        overrides.write(scene=hou.hipFile.path(), cache=node.path(),
+                        written_over=len(written), first_file=written[0])
+        return None
     return (f"{node.path()} would write over {len(written)} of {len(frames)} frames that are "
             f"on disk ({written[0]}). Set the next version after the highest one on disk, then "
-            f"write. To finish a run that stopped, use simmer with --allow-existing: it "
-            f"writes only the missing frames.")
+            f"write. To finish a run that stopped, give cook mode 'cache_write' the "
+            f"frame_range that is missing. When the user wants these files replaced, give "
+            f"overwrite=true to cook mode 'cache_write' or to pdg mode 'cook'.")
 
 
 def frames_of(node, frame_range=()):

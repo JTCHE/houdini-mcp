@@ -8,7 +8,7 @@ import re
 
 import hou
 
-from . import (licence, live_simulation, playblasts, render_source, saved_networks,
+from . import (house, licence, live_simulation, playblasts, render_source, saved_networks,
                shown_simulation, task_cook)
 
 
@@ -79,10 +79,12 @@ def _play(guard):
 
 def _hscript(guard, command, *rest, **named):
     found = re.search(r"(?:^|[;\n])\s*(mwrite|render|opcook)\b", command)
-    if found:
-        return (f"HScript '{found.group(1)}' goes around the rules. Use scene_file to save, "
-                f"render to render, and cook to cook.")
-    return None
+    if not found:
+        return None
+    if not house.on("no-bypass"):
+        return licence.save_problem(hou.hipFile.path()) if found.group(1) == "mwrite" else None
+    return (f"HScript '{found.group(1)}' goes around the rules. Use scene_file to save, "
+            f"render to render, and cook to cook.")
 
 
 DOORS = [(hou.hipFile, name, _save) for name in ("save", "saveAndBackup",
