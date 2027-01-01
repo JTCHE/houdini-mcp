@@ -21,14 +21,23 @@ def source(item):
 
 def wires(nodes):
     """[(source, output, reader, input, dots)] for every wire into `nodes` that
-    comes from a node."""
+    comes from a node or from an input of the subnet."""
     found = []
     for node in nodes:
         for connection in node.inputConnections():
             feeder, dots = source(connection.inputItem())
-            if isinstance(feeder, hou.Node):
+            if feeder is not None:
                 found.append((feeder, connection.outputIndex(), node,
                               connection.inputIndex(), dots))
+    return found
+
+
+def readers(dot):
+    """The nodes that a dot feeds, through other dots."""
+    found = []
+    for connection in dot.outputConnections():
+        item = connection.outputItem()
+        found += readers(item) if isinstance(item, hou.NetworkDot) else [item]
     return found
 
 

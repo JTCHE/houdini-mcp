@@ -6,7 +6,7 @@ import hou
 
 COLUMN_STEP = 3.6   # horizontal distance between two nodes in the same row;
                     # wide enough that a node name does not cover its neighbour
-ROW_STEP = 1.1      # vertical distance between two rows
+ROW_STEP = 1.3      # vertical distance between two rows
 SLOT_X = COLUMN_STEP * 0.9   # two nodes closer than this in x and y share a slot
 SLOT_Y = ROW_STEP * 0.9
 CHARACTER = 0.1     # width of one character of drawn text
@@ -36,7 +36,7 @@ def size(item):
 
 def text_lines(node):
     """The lines that the editor draws right of a node: name, comment, path."""
-    if isinstance(node, hou.NetworkDot):
+    if not isinstance(node, hou.Node):
         return []
     lines = []
     if node.isGenericFlagSet(hou.nodeFlag.DisplayComment):
@@ -116,7 +116,8 @@ def out_point(item, output=0):
     if isinstance(item, hou.NetworkDot):
         return (left, bottom)
     width, height = size(item)
-    count = max(len(item.outputConnectors()), 1)
+    # An input of a subnet has one output and no connectors.
+    count = max(len(item.outputConnectors()), 1) if isinstance(item, hou.Node) else 1
     output = min(output, count - 1)
     if not vertical(item.parent()):
         # Outputs go down the right side.

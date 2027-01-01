@@ -27,6 +27,7 @@ def insert_node(source_path, node_type=None, path=None, reader_path=None, name=N
         if not node_type:
             raise ValueError("insert needs node_type for a new node, or path for one that "
                              "exists.")
+        new_nodes.wires_between(source, reader, output)     # no wire, no new node
         made = nodes.create_node(node_type, source.parent().path(), name, position=[0, 0])
         node = hou.node(made["path"])
     node.setUserData(placement.MADE, "1")

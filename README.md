@@ -74,6 +74,22 @@ No Houdini open? The server starts a headless `hython`.
 step undoes the steps before it. A build that works comes back with the cooked
 point and primitive counts, and the nodes with errors.
 
+### One layout for every network
+
+`node_edit` mode `layout` does for a Houdini network what Prettier does for code.
+The graph alone decides the result: two people who lay out the same network get
+the same picture, and a second run moves nothing. It works in SOP, LOP, DOP, TOP,
+VOP and Copernicus networks.
+
+- The chain that ends in the main result is one straight line on the left.
+- All that feeds it stands to its right, and ends one row above its reader.
+- A source that is read further down stands further right, so wires nest.
+- A long wire goes down in its own lane, and a network dot turns it in.
+- A network box stays one block.
+
+A network that an agent builds stays in this layout after each change. A network
+that you placed by hand stays as it is until you ask.
+
 > **Warning:** `execute` runs any Python in Houdini. Save your work.
 
 <details>

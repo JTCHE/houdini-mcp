@@ -61,8 +61,8 @@ def tool(paths: Union[str, List[str]], mode: str = "info", parm: str = None,
           and why.
       "validate" — the groups, attributes and volumes that the parameters name
           and the input does not hold: a wrong result with no error.
-      "layout" — every layout fault of a network. Each write reports only the
-          faults that it caused.
+      "layout" — every layout fault of a network, and if it is in the standard
+          layout. Each write reports only the faults that it caused.
       "readers" — the parameters that read `parm`: what else a write changes.
     """
     return call_json("node_inspect", locals())

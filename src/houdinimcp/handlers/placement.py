@@ -9,29 +9,26 @@ def layout_problems(path):
     show that; this is what a picture of the network editor would show."""
     network = find.node(path)
     found = faults.problems(network)
-    return {"path": path, "nodes": len(network.children()), "count": len(found),
+    return {"path": path, "nodes": len(network.children()),
+            "standard": layout.is_standard(network), "count": len(found),
             "problems": found}
 
 
 def layout_children(node_path="/obj", paths=None):
-    """Tidy the nodes of a network.
-
-    `paths` names the nodes to move. Without it every node in the network
-    moves, and the positions that a person set by hand are lost: only do that
-    when the user asked for it.
-    """
+    """Put a network, or only the nodes `paths`, in the standard layout."""
     node = find.node(node_path)
     if paths:
         items = [find.item(path) for path in paths]
         node = items[0].parent()
-        moved = layout.layout(nodes=items)
+        result = layout.layout(nodes=items)
         report = {"path": node.path(), "laid_out": len(items)}
     else:
-        moved = layout.layout(node)
+        result = layout.layout(node)
         report = {"path": node.path(), "laid_out": "every node in this network",
-                  "warning": "Every node moved, and that includes the nodes that the user "
-                             "placed by hand. Give `paths` to move only your own nodes."}
-    report.update(moves_report(moved))
+                  "warning": "This also moved the nodes that the user placed by hand."}
+    report.update(moves_report(result["moved"]))
+    if result["rewired"]:
+        report["rewired"] = result["rewired"]
     return report
 
 

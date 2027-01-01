@@ -64,10 +64,12 @@ def tool(mode: str = "create",
          stages: Dict[str, List[str]] = None) -> str:
     """Change the nodes in a network: one item, or a list in one undo group.
 
-    Do not compute positions. New nodes place themselves the way the user lays
-    out a graph: under their input, in its network box, and a node of the user
-    only moves to make room. Each result lists the nodes that moved, and first
-    the `layout_problems` that the call caused.
+    Do not compute positions. A network that you build is always in the standard
+    layout: the chain into its main result is one line on the left, and all that
+    feeds it stands to its right. After each call it is laid out again
+    (`laid_out_again`). In a network that the user placed by hand, a new node goes
+    next to its input, and the others only move to make room. Each result gives
+    first the `layout_problems` that the call caused.
 
     mode:
       "create" — a node in any kind of network. `also_made` names the nodes that
@@ -79,8 +81,9 @@ def tool(mode: str = "create",
       "rename" — give `new_name`.
       "flags" — display, render, bypass.
       "color" — the color of a node.
-      "layout" — lay out `paths` on a grid. Without `paths` every node of the
-          network `path` moves, also the nodes that the user placed by hand.
+      "layout" — put the network `path`, or only `paths`, in the standard layout.
+          Do it to a network of the user only when they ask: it moves every node.
+          `rewired` names the nodes that got or lost a dot: they cook again.
       "insert" — put a node on every wire from `input_path` into `reader`, or into
           every reader.
       "place_chain" — wire `paths` into an input of `reader` and place them as a

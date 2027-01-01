@@ -1,70 +1,127 @@
-"""The layout of a whole network: the code of the user's Smart Layout shelf
-tool, which imports this module and calls `run`.
+"""The standard layout of a network, as Prettier is for code: the code of the user's Smart
+Layout shelf tool, which imports this module and calls `run`.
 
-The built-in "Layout Selected Nodes" packs nodes by a spring model, which moves
-work that was already arranged and makes long diagonal wires. This module puts
-the nodes on a grid instead: one row per dependency depth, and each node in
-the column of its first input. Other inputs go to the right.
+The graph alone decides the result, so each network has one layout, and a second run
+changes nothing. An artist reads it like this:
+
+1. The chain that ends in the main result is one straight line on the left.
+2. A node sits below its inputs, in the column of its main input, the first one.
+3. All that feeds a chain stands to its right, and ends one row above its reader.
+4. A source that is read further down stands further right: the wires nest.
+5. A long wire goes straight down in its own lane, and a dot turns it into its reader.
+6. A network box is one block, and no other node comes inside it.
+7. Graphs that are not joined stand side by side, the largest first, with a gap.
+
+cells gives the row (rows) and the column (columns) of each node, lanes the way of
+each long wire, spacing the distances, and routing the dots.
 """
 import hou
 
-from . import drawing, graph, wire_dots
-from .drawing import COLUMN_STEP, ROW_STEP
+from . import drawing, graph, routing, spacing
+from . import cells as cell_rules
+from . import lanes as lane_rules
+
+# The node types that hold the result of a network.
+RESULTS = ("output", "subnetconnector", "suboutput", "usdrender_rop", "usd_rop")
+FRAME_MARGIN = 0.25      # between the names and the border of a network box
+FRAME_TITLE = 0.4        # room for its title above the nodes
 
 
-def layout(parent=None, nodes=None):
-    """Lay out every node of the network `parent`, or only `nodes`. Their
-    top-left corner stays. A sticky note moves with the node nearest to it, and
-    a network box fits around its nodes again. Returns {path: [old, new]} of
-    the nodes that moved."""
-    nodes = [node for node in (parent.children() if nodes is None else nodes)
-             if isinstance(node, hou.Node)]
+def layout(parent=None, nodes=None, rewire=None):
+    """Lay out every node of the network `parent`, or only `nodes`. Their top left
+    corner stays. A sticky note moves with the node nearest to it, and a network box fits
+    around its nodes again. With `rewire`, only these nodes can get or lose a dot.
+    Returns {"moved": {path: [old, new]}, "rewired": [the nodes that got or lost a
+    dot, and cook again]}."""
+    nodes = _items(parent) if nodes is None else [
+        node for node in nodes if isinstance(node, hou.Node)]
     if not nodes:
-        return {}
+        return {"moved": {}, "rewired": []}
     parent = nodes[0].parent()
     if not parent.isEditable():
         raise ValueError(f"{parent.path()} is inside a locked asset: its nodes cannot move.")
+    places, wires, lanes = _plan(parent, nodes)
     before = positions(nodes)
-    left = min(place[0] for place in before.values())
-    top = max(place[1] for place in before.values())
     notes = []
     for note in parent.stickyNotes():
         near = min(nodes, key=lambda node: drawing.gap(drawing.box(node), drawing.shape(note)))
         notes.append((note, near, note.position() - near.position()))
-
-    depth = graph.depths(nodes)
-    column = _columns(nodes, depth)
-    # A VOP or COP network reads from left to right: the same grid, turned.
-    across = max(drawing.size(node)[1] for node in nodes) + 0.5
-    for node in nodes:
-        if drawing.vertical(parent):
-            offset = hou.Vector2(column[node] * COLUMN_STEP, -depth[node] * ROW_STEP)
-        else:
-            offset = hou.Vector2(depth[node] * COLUMN_STEP, -column[node] * across)
-        node.setPosition(hou.Vector2(left, top) + offset)
-
+    for node, place in places.items():
+        node.setPosition(place)
+    rewired = routing.route(wires, lanes, rewire)
     moved = moved_since(before)
-    wire_dots.hang_long_wires(nodes)
-    _place_notes(parent, notes)
-    for frame in parent.networkBoxes():
-        if any(item.path() in moved for item in frame.items() if isinstance(item, hou.Node)):
-            frame.fitAroundContents()
-    return moved
+    if moved:
+        _place_notes(parent, notes)
+        for frame in parent.networkBoxes():
+            if not {item.path() for item in frame.items()}.isdisjoint(moved):
+                _fit(frame)
+    return {"moved": moved, "rewired": [node.path() for node in rewired]}
+
+
+def is_standard(network):
+    """True when each node is where `layout` puts it. The dots do not count."""
+    nodes = _items(network)
+    return not nodes or all((node.position() - place).length() < 0.05
+                            for node, place in _plan(network, nodes)[0].items())
+
+
+def _items(network):
+    """The nodes of a network, and its own inputs when it is a subnet."""
+    nodes = list(network.children())
+    try:
+        return nodes + list(network.indirectInputs()) if nodes else []
+    except hou.InvalidNodeType:
+        return nodes
+
+
+def _plan(network, nodes):
+    """({node: position}, the wires between the nodes, their lanes)."""
+    # Houdini gives a new object each time for an input of a subnet: find it by path.
+    by_path = {node.path(): node for node in nodes}
+    wires = [(by_path[source.path()], *rest) for source, *rest in graph.wires(
+        [node for node in nodes if isinstance(node, hou.Node)]) if source.path() in by_path
+        and all(reader.path() in by_path for dot in rest[-1] for reader in graph.readers(dot))]
+    vertical = drawing.vertical(network)
+    cells = cell_rules.cells(
+        nodes, [(source, reader, index) for source, _, reader, index, _ in wires],
+        lambda item: item.parentNetworkBox(),
+        [node for node in nodes if isinstance(node, hou.Node)
+         and node.type().name().split("::")[0] in RESULTS], vertical)
+    lanes = lane_rules.lanes(cells, [wire[:4] for wire in wires]) if vertical else []
+    frames = [[by_path[item.path()] for item in frame.items() if item.path() in by_path]
+              for frame in network.networkBoxes()]
+    places = spacing.positions(cells, lanes, [frame for frame in frames if frame], vertical)
+    corner = _corner(node.position() for node in nodes) - _corner(places.values())
+    return {node: hou.Vector2(*place) + corner for node, place in places.items()}, wires, lanes
+
+
+def _fit(frame):
+    """Fit a box around its nodes and their names, with room for its title."""
+    frame.fitAroundContents()
+    left, bottom, right, top = drawing.shape(frame)
+    names = [drawing.box(item)[2] + FRAME_MARGIN for item in frame.items()
+             if isinstance(item, hou.Node)]
+    title = left + len(frame.comment()) * drawing.CHARACTER + FRAME_MARGIN
+    frame.setBounds(hou.BoundingRect(left, bottom, max([right, title] + names),
+                                     top + (FRAME_TITLE if frame.comment() else 0.0)))
+
+
+def _corner(places):
+    """The top left corner of some positions."""
+    places = list(places)
+    return hou.Vector2(min(place[0] for place in places), max(place[1] for place in places))
 
 
 def run():
-    """Shelf tool: lay out the selected nodes of the network under the cursor."""
+    """Shelf tool: lay out the selected nodes of the network under the cursor, or the
+    whole network when nothing is selected."""
     editor = hou.ui.paneTabUnderCursor()
     if not isinstance(editor, hou.NetworkEditor):
         editor = hou.ui.paneTabOfType(hou.paneTabType.NetworkEditor)
     network = editor.pwd()
     selected = [node for node in hou.selectedNodes() if node.parent() == network]
-    if not selected:
-        hou.ui.setStatusMessage("Smart Layout: select the nodes to lay out.",
-                                hou.severityType.Warning)
-        return
     with hou.undos.group("Smart Layout"):
-        layout(nodes=selected)
+        layout(network, selected or None)
 
 
 def positions(nodes):
@@ -75,51 +132,6 @@ def moved_since(before):
     """{path: [old, new]} of the nodes in `before` (see positions) that moved."""
     return {node.path(): [list(old), list(node.position())] for node, old in before.items()
             if (old - node.position()).length() > 1e-4}
-
-
-def _columns(nodes, depth):
-    """Column of each node.
-
-    A node sits in the column of its first input, so a chain reads straight
-    down the page. The other inputs of a node start a new chain in the first
-    free column to its right. Chains are walked up from the end nodes, the
-    leftmost end node first, so that its chain is the trunk in column 0.
-    """
-    inside = set(nodes)
-    column = {}
-    used = {}      # column -> rows covered by the chains already put there
-
-    def put(node, start):
-        chain = [node]
-        while chain[-1].inputs():
-            parent = chain[-1].inputs()[0]
-            if parent not in inside or parent in column or parent in chain:
-                break
-            chain.append(parent)
-        top = min(depth[one] for one in chain)
-        bottom = max(depth[one] for one in chain)
-        # Keep one empty row to the next chain in the column, else the two
-        # chains read as one.
-        padded = set(range(top - 1, bottom + 2))
-        free = start
-        while used.get(free, set()) & padded:
-            free += 1
-        used.setdefault(free, set()).update(range(top, bottom + 1))
-        for one in chain:
-            column[one] = free
-        for one in chain:
-            for side in one.inputs()[1:]:
-                if side in inside and side not in column:
-                    put(side, free + 1)
-
-    def left_first(node):
-        return (node.position()[0], -node.position()[1], node.name())
-
-    ends = [node for node in nodes if not inside & set(node.outputs())]
-    for node in sorted(ends, key=left_first) + sorted(nodes, key=left_first):
-        if node not in column:      # the second list catches feedback loops
-            put(node, 0)
-    return column
 
 
 def _place_notes(network, notes):

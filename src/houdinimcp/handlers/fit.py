@@ -33,8 +33,8 @@ def _column_faults(node, positions):
                 f"the column of {near.name()}: put it in that column, or a whole column "
                 f"({drawing.COLUMN_STEP}) to the side"]
     source = node.input(0)
-    if source is None:
-        return []
+    if source is None or len(source.outputs()) > 1:
+        return []      # a branch stands beside the column of its source
     for reader in node.outputs():
         if reader.input(0) == node and abs(reader.position()[0] -
                                            source.position()[0]) < ALIGNED \

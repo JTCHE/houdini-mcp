@@ -41,17 +41,23 @@ def insert(node, source, reader=None, output=0):
     `reader`, then place it: it takes the slot under the source, and the
     readers move down one row with what they feed (rule 3). Returns the moves
     and the rewired inputs."""
+    targets = wires_between(source, reader, output)
+    node.setInput(0, source, output)
+    for target, index in targets:
+        target.setInput(index, node)
+    return {"moved": place([node]),
+            "rewired": [{"reader": target.path(), "input": index} for target, index in targets]}
+
+
+def wires_between(source, reader=None, output=0):
+    """[(reader, input index)] of the wires that `insert` takes."""
     readers = list(dict.fromkeys(source.outputs())) if reader is None else [reader]
     targets = [(target, index) for feeder, port, target, index, _ in graph.wires(readers)
                if feeder == source and port == output]
     if not targets:
         raise ValueError(f"No wire from {source.path()} output {output}"
                          + (f" to {reader.path()}" if reader is not None else "") + ".")
-    node.setInput(0, source, output)
-    for target, index in targets:
-        target.setInput(index, node)
-    return {"moved": place([node]),
-            "rewired": [{"reader": target.path(), "input": index} for target, index in targets]}
+    return targets
 
 
 def place_chain(chain, reader, index=0):

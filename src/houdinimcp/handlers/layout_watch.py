@@ -6,10 +6,15 @@ the first change. After the write, the items that are new, moved or wired
 differently are the items of the write: each goes into the network box whose
 area it lies in, and the faults that involve them and that were not there
 before go to the front of the result.
+
+A network that was in the standard layout (see layout) stays in it: after a write that
+adds, removes or wires nodes, it is laid out again. So what agents build from
+nothing is always standard, and a network that the user placed by hand is left alone.
 """
 import hou
 
-from . import boxes, faults as layout_faults
+from . import boxes, layout
+from . import faults as layout_faults
 from ..rules import saved_networks
 
 
@@ -83,7 +88,8 @@ class Watch:
         if network is None or network.path() in self.networks or not network.isEditable():
             return
         faults = set(layout_faults.problems(network))
-        self.networks[network.path()] = (network, _state(network), faults)
+        self.networks[network.path()] = (network, _state(network), faults,
+                                         layout.is_standard(network))
         saved_networks.touch(network.path(), faults)
 
     def finish(self, result):
@@ -91,8 +97,8 @@ class Watch:
         self._restore()
         if not self.outer:
             return result
-        faults, placed = {}, []
-        for path, (network, before, old_faults) in self.networks.items():
+        faults, placed, standard = {}, [], []
+        for path, (network, before, old_faults, was_standard) in self.networks.items():
             try:
                 after = _state(network)
             except hou.ObjectWasDeleted:
@@ -108,6 +114,12 @@ class Watch:
                     line = boxes.adopt(item, item in new)
                     if line:
                         placed.append(line)
+            rewired = {item for key, (item, signature) in after.items()
+                       if isinstance(item, hou.Node) and signature[1:] != before.get(
+                           key, (None, ()))[1][1:]}
+            if was_standard and (rewired or before.keys() != after.keys()):
+                if layout.layout(network, rewire=rewired)["moved"]:
+                    standard.append(path)
             touched = [item for item in new | changed if not isinstance(item, hou.NetworkBox)]
             found = [fault for fault in layout_faults.problems(network, touched, finished=False)
                      if fault not in old_faults] if touched else []
@@ -115,6 +127,11 @@ class Watch:
                 faults[path] = found
         if not isinstance(result, dict):
             result = {"result": result}
+        if standard:
+            # The moves in the result are from before this layout.
+            result = {**{key: value for key, value in result.items()
+                         if not key.startswith("moved") and key != "placed_again"},
+                      "laid_out_again": standard}
         if placed:
             result = {**result, "boxes": placed}
         if faults:

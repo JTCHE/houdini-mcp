@@ -60,6 +60,6 @@ def _untidy(network, children, mine):
             node.type().name() == "output" for node in children):
         faults += [f"the display node {node.name()} is a Null: end the network with one Output "
                    f"SOP named OUT_<NAME>; a Null OUT_ is for a result that another network reads"
-                   for node in children if node in mine and node.isDisplayFlagSet()
-                   and node.type().name() == "null" and node.name().upper().startswith("OUT")]
+                   for node in children if node in mine and node.type().name() == "null"
+                   and node.name().upper().startswith("OUT") and node.isDisplayFlagSet()]
     return faults

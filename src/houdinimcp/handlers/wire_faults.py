@@ -27,7 +27,7 @@ def problems(network, children, mine):
                           f"dots left of the column, one under {source.name()} and one above "
                           f"{reader.name()}")
         if ends and vertical and abs(reader.position()[0] - column) < SLOT_X / 2 and \
-                any(dot.position()[0] > shapes[source][2] for dot in dots):
+                any(dot.position()[0] > drawing.shape(source)[2] for dot in dots):
             faults.append(f"the dots of {wire} lie right of the column, on the node names: put "
                           f"the dot lane left of it")
         line = drawing.wire_line(
