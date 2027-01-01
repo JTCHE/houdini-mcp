@@ -105,6 +105,10 @@ def capture(path=None, paths=None, output=None):
         if _flag(node, "isRenderFlagSet"):
             draw.rectangle([right - quarter, (top + bottom) / 2 if _flag(
                 node, "isDisplayFlagSet") else top, right, bottom], fill=FLAGS["render"])
+        if node.type().category() == hou.vopNodeTypeCategory():
+            # A VOP node shows its name in its title bar.
+            draw.text((left + 0.05 * scale, top), node.name(), fill=(20, 20, 20), font=font)
+            continue
         draw.text((right + 0.1 * scale, top - drawing.LINE * scale), node.type().description(),
                   fill=PATH_TEXT, font=font)
         # text_lines gives the name, the shown comment lines, then the path text.
