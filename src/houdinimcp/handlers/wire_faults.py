@@ -3,7 +3,7 @@ import itertools
 
 import hou
 
-from . import drawing, graph, wire_dots
+from . import drawing, graph, layout, wire_dots
 from .drawing import SLOT_X
 
 
@@ -39,9 +39,10 @@ def problems(network, children, mine):
                        and drawing.crosses(start, end, shape)), None)
         if behind is not None:
             faults.append(f"{wire} passes behind {behind.name()}")
-    return faults + [f"the wires into {_label(one)} and {_label(other)} run on top of each other"
-                     for one, other in _overlaps(network, children)
-                     if one in mine or other in mine]
+    shared = [f"the wires into {_label(one)} and {_label(other)} run on top of each other"
+              for one, other in _overlaps(network, children) if one in mine or other in mine]
+    # In the standard layout nobody can part them: it has the fewest already.
+    return faults if shared and layout.is_standard(network) else faults + shared
 
 
 def _label(item):

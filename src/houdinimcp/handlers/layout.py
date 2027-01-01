@@ -10,7 +10,8 @@ changes nothing. An artist reads it like this:
    stands to the left when fewer wires cross there.
 4. A source that is read further down stands further out: the wires nest.
 5. A long wire goes straight down in its own lane, and a dot turns it into its reader. A
-   rounded wire has no other dot, because the editor itself turns it into its lane.
+   rounded wire gets no dot under its source, because the editor itself turns it there. It
+   gets one only when the curve would pass behind a node.
 6. A network box is one block, and no other node comes inside it.
 7. Graphs that are not joined stand side by side, the largest first, with a gap.
 

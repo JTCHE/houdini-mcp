@@ -77,6 +77,7 @@ def _stops(wires, lanes):
     network = lanes[0].source.parent()
     vertical, rounded = drawing.vertical(network), drawing.rounded(network)
     above = ROUNDED_ABOVE_READER if rounded else ABOVE_READER
+    shapes = {node: drawing.shape(node) for node in network.children()} if rounded else {}
     side = 0 if vertical else 1     # the axis across the way of the wires
     across = {lane: _across(lane, vertical) for lane in lanes}
 
@@ -98,10 +99,7 @@ def _stops(wires, lanes):
     for lane in lanes:
         stops = []
         in_reader_column = lane.place is None and lane.anchor != lane.source
-        if rounded and in_reader_column:
-            # The editor draws the wire just so, without a dot.
-            continue
-        if not rounded and (lane.place is not None or in_reader_column):
+        if lane.place is not None or in_reader_column:
             stops.append((spot(lane, after(lane.source)), []))
         if in_reader_column:
             stops[0][1].extend(lane.readers)
@@ -113,8 +111,29 @@ def _stops(wires, lanes):
                               and 0 < (place - start) * distance < distance ** 2})
                 stops.append((spot(lane, before(reader, above + NEST * nearer)),
                               [pair for pair in lane.readers if pair[0] == reader]))
-        found.append((lane, stops))
+        if rounded and (lane.place is not None or in_reader_column):
+            # The editor itself turns a rounded wire into its lane.
+            ends = [drawing.in_point(*pair) for pair in lane.readers] if in_reader_column \
+                else [stops[1][0]]
+            if all(_clear(lane, end, shapes) for end in ends):
+                stops.pop(0)
+        if stops:
+            found.append((lane, stops))
     return found
+
+
+def _clear(lane, end, shapes):
+    """True when the curve from the source of a lane to `end` passes behind no node: the
+    arc of a long curve is wide, and cuts the corner."""
+    line = drawing.wire_line([drawing.out_point(lane.source, lane.output), end],
+                             lane.source.parent())
+    ends = {lane.source, *(reader for reader, _ in lane.readers)}
+    around = [min(point[0] for point in line), min(point[1] for point in line),
+              max(point[0] for point in line), max(point[1] for point in line)]
+    near = [shape for node, shape in shapes.items()
+            if node not in ends and drawing.overlap(around, shape)]
+    return not any(drawing.crosses(*piece, shape) for shape in near
+                   for piece in zip(line, line[1:]))
 
 
 def _across(lane, vertical):
